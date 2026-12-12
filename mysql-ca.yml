@@ -1,0 +1,11 @@
+version: "3.8"
+services:
+  app:
+    environment:
+      MYSQL_CA_FILE: /run/mysql-ca.pem
+    configs:
+      - source: mysql_ca_v1
+        target: /run/mysql-ca.pem
+configs:
+  mysql_ca_v1:
+    file: ${MYSQL_CA_FILE:?Falta MYSQL_CA_FILE}

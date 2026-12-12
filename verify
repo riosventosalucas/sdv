@@ -2,8 +2,12 @@
 # Ejecutar solo sobre una instalación local de prueba. Crea un grupo y un lector.
 set -euo pipefail
 cd "$(dirname "$0")"
-registry="localhost:${SDV_HTTP_PORT:-3080}"
-base="http://$registry"
+. ./config.sh
+base=${PUBLIC_URL:-http://localhost:${SDV_HTTP_PORT:-3080}}
+base=${base%/}
+registry=${REGISTRY_PUBLIC_URL:-$base}
+registry=${registry#*://}
+registry=${registry%/}
 group=${SDV_TEST_GROUP:-prueba-$(openssl rand -hex 4)}
 reader=lector-$group
 project=$group/subgrupo/proyecto1/app1
@@ -58,7 +62,7 @@ docker pull "$img"
 for attempt in {1..20}; do
   curl -fsS -b "$work/cookies" "$base/?p=$project&tab=pipelines" >"$work/page"
   curl -fsS -b "$work/cookies" "$base/?p=$project&tab=images" >>"$work/page"
-  if grep -q 'Prueba correcta' "$work/page" && grep -q '<p>demo</p>' "$work/page"; then
+  if grep -q 'Prueba correcta' "$work/page" && grep -Fq "data-copy=\"$registry/$project\"" "$work/page" && grep -q '<p>demo</p>' "$work/page"; then
     echo "Pruebas correctas en $project"; exit 0
   fi
   sleep 2

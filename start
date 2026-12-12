@@ -1,17 +1,35 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+. ./config.sh
 umask 077
 mkdir -p .secrets
 chmod 700 .secrets
-for key in mysql_password mysql_root admin_password runner_token; do
+keys="admin_password runner_token"
+# Los --profile explícitos de Compose reemplazan COMPOSE_PROFILES.
+for profile in $(printf '%s' "${COMPOSE_PROFILES:-}" | tr ',' ' '); do
+  case "$profile" in
+    ci|images) set -- --profile "$profile" "$@" ;;
+    *) echo "Perfil inválido en COMPOSE_PROFILES. Usá ci,images" >&2; exit 1 ;;
+  esac
+done
+if [ -z "${MYSQL_ADDR:-}${MYSQL_HOST:-}" ]; then
+  keys="$keys mysql_password mysql_root"
+  export MYSQL_PASSWORD_NAME=mysql_password
+  set -- --profile local "$@"
+else
+  case "${MYSQL_PASSWORD_NAME:-mysql_password}" in
+    *[!a-zA-Z0-9_-]*) echo "Nombre de secreto MySQL inválido" >&2; exit 1 ;;
+  esac
+  file=".secrets/${MYSQL_PASSWORD_NAME:-mysql_password}"
+  if [ ! -s "$file" ]; then echo "Falta $file para MySQL externo" >&2; exit 1; fi
+  chmod 444 "$file"
+fi
+for key in $keys; do
   if [ ! -s ".secrets/$key" ]; then
-    if [ "$key" = mysql_password ] && [ -n "${MYSQL_ADDR:-}" ]; then
-      echo "Falta .secrets/mysql_password para MySQL externo"; exit 1
-    fi
     openssl rand -hex 24 >".secrets/$key"
   fi
   chmod 444 ".secrets/$key"
 done
-if [ -z "${MYSQL_ADDR:-}" ]; then set -- --profile local "$@"; fi
-docker compose "$@" up -d --build --wait --wait-timeout 180
+if [ -n "${MYSQL_CA_FILE:-}" ]; then set -- -f compose.yaml -f mysql-ca.yml "$@"; fi
+docker compose "$@" up -d --build --wait --wait-timeout "${SDV_WAIT_TIMEOUT:-180}"

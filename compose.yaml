@@ -4,22 +4,32 @@ services:
     image: ${SDV_IMAGE:-sdv:local}
     build: .
     environment:
-      MYSQL_ADDR: ${MYSQL_ADDR:-mysql:3306}
+      MYSQL_ADDR: "${MYSQL_ADDR:-}"
+      MYSQL_HOST: "${MYSQL_HOST:-}"
+      MYSQL_PORT: "${MYSQL_PORT:-3306}"
+      MYSQL_TLS: "${MYSQL_TLS:-}"
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${SDV_HTTP_PORT:-3080}}
       MYSQL_USER: ${MYSQL_USER:-sdv}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-sdv}
-      MYSQL_TLS: ${MYSQL_TLS:-false}
-      PUBLIC_URL: http://localhost:${SDV_HTTP_PORT:-3080}
+      MYSQL_TIMEOUT: ${MYSQL_TIMEOUT:-4s}
+      MYSQL_MAX_OPEN: "${MYSQL_MAX_OPEN:-6}"
+      MYSQL_MAX_IDLE: "${MYSQL_MAX_IDLE:-2}"
+      MYSQL_LIFETIME: ${MYSQL_LIFETIME:-4m}
+      MYSQL_ATTEMPTS: "${MYSQL_ATTEMPTS:-40}"
+      MYSQL_RETRY_DELAY: ${MYSQL_RETRY_DELAY:-2s}
+      SSH_HOST: "${SDV_SSH_HOST:-}"
       SSH_PORT: "${SDV_SSH_PORT:-2223}"
-      REGISTRY_URL: http://registry:5000
-      GOMEMLIMIT: 48MiB
+      REGISTRY_URL: ${REGISTRY_URL:-http://registry:5000}
+      REGISTRY_PUBLIC_URL: "${REGISTRY_PUBLIC_URL:-}"
+      GOMEMLIMIT: ${GOMEMLIMIT:-48MiB}
       CI_IMAGES: ${CI_IMAGES:-alpine:3.23}
-      GOMAXPROCS: "2"
-    mem_limit: 192m
+      GOMAXPROCS: "${GOMAXPROCS:-2}"
+    mem_limit: ${SDV_APP_MEMORY:-192m}
     restart: unless-stopped
-    volumes: [repos:/repos]
+    volumes: ["${SDV_REPOS_STORAGE:-repos}:/repos"]
     ports:
-      - "127.0.0.1:${SDV_HTTP_PORT:-3080}:8080"
-      - "127.0.0.1:${SDV_SSH_PORT:-2223}:2223"
+      - "${SDV_BIND_IP:-127.0.0.1}:${SDV_HTTP_PORT:-3080}:8080"
+      - "${SDV_BIND_IP:-127.0.0.1}:${SDV_SSH_PORT:-2223}:2223"
     secrets: [admin_password, mysql_password, runner_token]
     networks: [default, storage]
     healthcheck:
@@ -28,40 +38,43 @@ services:
       timeout: 3s
       retries: 30
   mysql:
-    image: mysql:8.4
+    image: ${SDV_MYSQL_IMAGE:-mysql:8.4}
     profiles: [local]
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: ${SDV_MYSQL_MEMORY:-512m}
     command: ["--innodb-buffer-pool-size=48M","--performance-schema=OFF","--max-connections=20","--mysqlx=OFF","--temptable-max-ram=16M","--table-open-cache=200"]
     environment:
-      MYSQL_DATABASE: sdv
-      MYSQL_USER: sdv
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-sdv}
+      MYSQL_USER: ${MYSQL_USER:-sdv}
       MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root
-    volumes: [database:/var/lib/mysql]
+    volumes: ["${SDV_DATABASE_STORAGE:-database}:/var/lib/mysql"]
     secrets: [mysql_password, mysql_root]
     networks: [storage]
   registry:
-    image: registry:2.8.3
+    image: ${SDV_REGISTRY_IMAGE:-registry:2.8.3}
     profiles: [images]
     environment:
       REGISTRY_HTTP_RELATIVEURLS: "true"
-    mem_limit: 96m
+    mem_limit: ${SDV_REGISTRY_MEMORY:-96m}
     restart: unless-stopped
-    volumes: [images:/var/lib/registry]
+    volumes: ["${SDV_IMAGES_STORAGE:-images}:/var/lib/registry"]
     networks: [storage]
   runner:
-    image: docker:29-cli
+    image: ${SDV_RUNNER_IMAGE:-docker:29-cli}
     profiles: [ci]
     entrypoint: ["sh","/runner.sh"]
     environment:
+      CI_JOB_MEMORY: ${CI_JOB_MEMORY:-128m}
+      CI_JOB_CPUS: "${CI_JOB_CPUS:-0.5}"
+      CI_JOB_PIDS: "${CI_JOB_PIDS:-64}"
       SERVER: http://app:8080
     secrets: [runner_token]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./runner.sh:/runner.sh:ro
     tmpfs: ["/tmp:size=64m"]
-    mem_limit: 112m
+    mem_limit: ${SDV_RUNNER_MEMORY:-112m}
     restart: unless-stopped
 networks:
   storage:
@@ -74,7 +87,7 @@ secrets:
   mysql_root:
     file: .secrets/mysql_root
   mysql_password:
-    file: .secrets/mysql_password
+    file: .secrets/${MYSQL_PASSWORD_NAME:-mysql_password}
   admin_password:
     file: .secrets/admin_password
   runner_token:

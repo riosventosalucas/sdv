@@ -28,6 +28,9 @@ jobs:
           SDV_IMAGE: sdv:test
         run: |
           sh -n start
+          sh -n config.sh
+          sh -n swarm
+          ./swarm config > /dev/null
           sh -n runner.sh
           bash -n verify
           node --check ui.js

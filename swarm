@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+. ./config.sh
+action=${1:-config}
+: "${MYSQL_ADDR:=${MYSQL_HOST:?Falta MYSQL_HOST o MYSQL_ADDR}:${MYSQL_PORT:-3306}}"
+: "${PUBLIC_URL:=https://${SDV_DOMAIN:?Falta SDV_DOMAIN o PUBLIC_URL}}"
+case "$PUBLIC_URL" in https://*) SDV_DOMAIN=${PUBLIC_URL#https://} ;; *) echo "Swarm requiere PUBLIC_URL con https" >&2; exit 1 ;; esac
+SDV_DOMAIN=${SDV_DOMAIN%/}
+export SDV_DOMAIN
+export PUBLIC_URL MYSQL_ADDR
+set -- -c stack.yml
+if [ -n "${MYSQL_CA_FILE:-}" ]; then set -- "$@" -c mysql-ca.yml; fi
+case "$action" in
+  config) docker stack config "$@" ;;
+  deploy) docker stack deploy --with-registry-auth "$@" "${SDV_STACK:-sdvlite}" ;;
+  *) echo "Uso: ./swarm [config|deploy]" >&2; exit 1 ;;
+esac

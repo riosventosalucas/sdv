@@ -43,7 +43,7 @@ El usuario SSH es git. Cada clave identifica a una cuenta y se verifican permiso
 
 ## Registro de imágenes
 
-Activá el perfil `images`. Para el ejemplo necesitás una imagen local llamada `mi-imagen:local` y acceso de escritura sobre la aplicación.
+Para el registro incluido activá el perfil `images`. Si configuraste [un dominio propio](despliegue.md#registro-de-imágenes-con-dominio-propio), reemplazá `localhost:3080` por la dirección que aparece en **Imágenes Docker**. Para el ejemplo necesitás una imagen local llamada `mi-imagen:local` y acceso de escritura sobre la aplicación.
 
 El registro admite una imagen con múltiples etiquetas por ruta de aplicación. Para publicar desde tu equipo usá tu usuario y contraseña de SDV.
 

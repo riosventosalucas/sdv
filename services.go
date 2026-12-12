@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/cgi"
 	"net/http/httputil"
-	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -137,13 +136,22 @@ func images(w http.ResponseWriter, r *http.Request) {
 	if !authorize(w, r, m[1], r.Method != "GET" && r.Method != "HEAD") {
 		return
 	}
-	u, _ := url.Parse(registry)
-	proxy := httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
+	proxy := httputil.ReverseProxy{ModifyResponse: func(res *http.Response) error {
+		// Mantener las cargas por partes dentro del proxy autenticado de SDV.
+		if res.StatusCode == http.StatusAccepted && strings.Contains(r.URL.Path, "/blobs/uploads/") && res.Header.Get("Location") != "" {
+			loc, err := res.Location()
+			if err != nil || !strings.HasPrefix(loc.Path, "/v2/"+m[1]+"/blobs/uploads/") {
+				return fmt.Errorf("ubicación de carga inválida")
+			}
+			res.Header.Set("Location", loc.RequestURI())
+		}
+		return nil
+	}, Rewrite: func(p *httputil.ProxyRequest) {
 		q := p.Out.URL.Query()
 		q.Del("mount")
 		q.Del("from")
 		p.Out.URL.RawQuery = q.Encode()
-		p.SetURL(u)
+		p.SetURL(registryTarget)
 		p.Out.Header.Del("Authorization")
 		p.Out.Header.Del("Cookie")
 	}}

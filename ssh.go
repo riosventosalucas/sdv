@@ -23,7 +23,7 @@ func (p *Page) loadKeys() {
 	if port == "" {
 		port = "2223"
 	}
-	p.SSH = "ssh://git@" + net.JoinHostPort(u.Hostname(), port) + "/"
+	p.SSH = "ssh://git@" + net.JoinHostPort(setting("SSH_HOST", u.Hostname()), port) + "/"
 	rows, e := db.Query("SELECT label,fingerprint FROM ssh_keys WHERE owner=?", p.User)
 	if e != nil {
 		return

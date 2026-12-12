@@ -4,39 +4,61 @@
 
 ## Docker Compose
 
-Desde la raíz ejecutá `./start`. El nombre de proyecto Compose predeterminado es `sdv`. El script crea las claves faltantes y levanta la base local cuando no exportaste `MYSQL_ADDR`. Si un puerto está ocupado, exportá los valores alternativos antes de iniciar y conservalos para los próximos comandos.
+En una instalación nueva ejecutá `cp .env.example .env`. Editá `.env` y ejecutá `./start`. Las variables exportadas tienen prioridad. Los scripts usan Docker Compose para interpretar el archivo. El nombre de proyecto predeterminado es `sdv`. Podés guardar los perfiles opcionales en `COMPOSE_PROFILES=ci,images`. Para detener un servicio que ya estaba activo usá `docker compose --profile "*" stop runner registry` indicando los servicios que quieras detener.
 
-```sh
-export SDV_HTTP_PORT=13080 SDV_SSH_PORT=12223
-./start --profile ci --profile images
+| Ajuste | Efecto |
+| --- | --- |
+| `PUBLIC_URL` | Origen web, Git HTTP y MCP. Por defecto se usa `http://localhost:3080` con el puerto elegido |
+| `SDV_BIND_IP`, `SDV_HTTP_PORT` | Dirección de escucha de Compose para ambos puertos y puerto web publicado. Valores iniciales 127.0.0.1 y 3080 |
+| `SDV_SSH_HOST`, `SDV_SSH_PORT` | Host anunciado para clonar y puerto publicado. Por defecto se usa el host web y 2223 |
+| `SDV_REPOS_STORAGE`, `SDV_DATABASE_STORAGE`, `SDV_IMAGES_STORAGE` | Volúmenes predeterminados o rutas absolutas del host. Prepará las rutas con permisos de escritura, UID 10001 para repos |
+| `SDV_*_MEMORY`, `GOMEMLIMIT`, `GOMAXPROCS` | Límites de los contenedores, objetivo de memoria y paralelismo de Go |
+| `CI_JOB_MEMORY`, `CI_JOB_CPUS`, `CI_JOB_PIDS` | Límites de cada trabajo. Por defecto 128m, 0.5 CPU y 64 procesos |
+
+Usá el origen exacto del navegador, con esquema y puerto si corresponde. Al cambiar la ubicación de un volumen trasladá primero los datos. El cambio de ruta por sí solo no los copia.
+
+## Registro de imágenes con dominio propio
+
+```dotenv
+PUBLIC_URL=https://git.ejemplo.com
+REGISTRY_PUBLIC_URL=https://imagenes.ejemplo.com:5443
+REGISTRY_URL=http://registry:5000
 ```
 
-Usá el nombre de host `localhost` para que el origen del navegador coincida con la configuración de la web. La URL de este ejemplo es `http://localhost:13080`. Si ya habilitaste los servicios opcionales, omitir los perfiles en otro arranque no detiene los contenedores existentes. Para pausarlos usá `docker compose stop runner registry`.
-
-| Variable | Valor inicial en Compose | Función |
-| --- | --- | --- |
-| SDV_HTTP_PORT | 3080 | Web, Git HTTP, MCP y registro |
-| SDV_SSH_PORT | 2223 | Puerto SSH publicado en el host |
-| SDV_IMAGE | sdv:local | Etiqueta de la imagen de la app |
-| MYSQL_ADDR | mysql:3306 | Servidor y puerto de la base |
-| MYSQL_USER / MYSQL_DATABASE | sdv | Usuario y nombre de la base |
-| MYSQL_TLS | false | Verificación TLS, habilitada por defecto en Swarm |
-| CI_IMAGES | alpine:3.23 | Imágenes permitidas por el runner |
+- `REGISTRY_PUBLIC_URL` define lo que la interfaz muestra para Docker. Si lo omitís, se usa `PUBLIC_URL`. En el ejemplo, el comando es `docker login imagenes.ejemplo.com:5443`. Las URLs se configuran con esquema, sin credenciales ni rutas.
+- Configurá DNS y TLS en tu proxy. Enviá `/v2/` del dominio de imágenes al puerto **8080 de app** (en Compose, al puerto HTTP publicado). Conservá la ruta completa, la consulta, Host y Authorization. Permití cargas grandes y los métodos PATCH, POST y PUT. El puerto público del dominio lo escucha el proxy.
+- `REGISTRY_URL` es el destino privado de SDV. Para el incluido activá `images` en Compose. Para uno externo usá, por ejemplo, `https://distribucion.interna.ejemplo.com`, omití el perfil `images` y en Swarm elegí `SDV_REGISTRY_REPLICAS=0`.
+- El backend debe aceptar la API Docker Registry V2 desde SDV sin pedir autenticación adicional. Mantenelo en una red privada accesible solo por SDV. SDV valida permisos y elimina las credenciales del usuario antes de reenviar las solicitudes. Un proveedor que exige su propio login o tokens necesita integración adicional. Cambiar el backend no migra las imágenes.
 
 ## MySQL externo
 
-En una instalación nueva creá una base exclusiva llamada sdv y un usuario limitado a esa base con permisos CREATE, REFERENCES, SELECT, INSERT, UPDATE y DELETE. El servicio crea las tablas al arrancar. El servidor debe ser accesible desde el contenedor. No uses localhost para referirte al host.
+En una instalación nueva creá una base exclusiva y un usuario limitado a esa base con permisos CREATE, REFERENCES, SELECT, INSERT, UPDATE y DELETE. El servicio crea las tablas al arrancar. El servidor debe ser accesible desde el contenedor. No uses localhost para referirte al host.
 
 ```bash
-export MYSQL_ADDR=mysql.interno.example:3306 MYSQL_USER=sdv MYSQL_DATABASE=sdv MYSQL_TLS=true
+# En .env
+MYSQL_HOST=mysql.interno.example
+MYSQL_PORT=3306
+MYSQL_USER=sdv
+MYSQL_DATABASE=sdv
+MYSQL_TLS=true
+MYSQL_PASSWORD_NAME=mysql_remoto
+```
+
+Para Compose guardá la clave en el archivo indicado dentro de `.secrets/`. Para Swarm usá Docker Secrets como se explica más abajo.
+
+```bash
 mkdir -p .secrets && chmod 700 .secrets
 read -rs -p 'Contraseña de MySQL ' clave
-printf '%s' "$clave" > .secrets/mysql_password
+printf '%s' "$clave" > .secrets/mysql_remoto
 unset clave
 ./start --profile ci --profile images
 ```
 
-Usá un certificado confiable para el nombre del servidor. La base local usa red Docker interna sin publicar 3306. Si vas a migrar una instalación que ya tiene datos, detené las escrituras y trasladá la base completa antes de apuntar al nuevo servidor. Conservá también los volúmenes repos e images.
+Si definís `MYSQL_ADDR=host:puerto`, tiene prioridad sobre `MYSQL_HOST` y `MYSQL_PORT`. Con cualquiera de esas dos formas, `./start` omite el perfil local. TLS está activo por defecto para bases externas. Usá un certificado válido para el nombre del servidor. Para una CA privada agregá `MYSQL_CA_FILE=./.secrets/mysql-ca.pem` con el certificado público PEM legible por el contenedor. Los scripts incluyen automáticamente `mysql-ca.yml`. Si rotás la CA en Swarm, cambiá también la versión de la config `mysql_ca_v1`.
+
+En Compose el nombre de archivo predeterminado es `mysql_password`. Usá uno diferente para la base externa si ya tenés una instalación local. En MySQL local, usuario y base solo se inicializan al crear el volumen. Para limitar las conexiones ajustá `MYSQL_MAX_OPEN` y `MYSQL_MAX_IDLE`. Los tiempos aceptan unidades como `4s` y `4m`. Revisá los valores de reintento y espera en [la plantilla](../.env.example).
+
+La base local usa red Docker interna sin publicar 3306. Si vas a migrar una instalación que ya tiene datos, detené las escrituras y trasladá la base completa antes de apuntar al nuevo servidor. Conservá también los volúmenes repos e images.
 
 ## Docker Swarm con MySQL externo
 
@@ -50,8 +72,10 @@ docker build -t "$SDV_IMAGE" .
 docker push "$SDV_IMAGE"
 docker node update --label-add sdv_lite_data=true nodo-datos
 docker node update --label-add sdv_lite_ci=true nodo-worker
-docker stack config -c stack.yml
+./swarm config
 ```
+
+Los scripts `./swarm config` y `./swarm deploy` también leen `.env` si tenés Docker Compose instalado en el manager. `PUBLIC_URL` con HTTPS tiene prioridad sobre `SDV_DOMAIN`. Para omitir el runner configurá `SDV_RUNNER_REPLICAS=0`. El secreto de MySQL se selecciona con `SDV_MYSQL_SECRET`. El nombre del stack se configura con `SDV_STACK`.
 
 En el manager creá una sola vez los secretos desde archivos privados preparados para producción. Usá claves nuevas, independientes del entorno local. La contraseña inicial de admin debe tener entre 12 y 72 bytes. El token del runner debe ser aleatorio, por ejemplo generado con `openssl rand -hex 32`.
 
@@ -59,11 +83,11 @@ En el manager creá una sola vez los secretos desde archivos privados preparados
 docker secret create sdvlite_mysql_password /ruta/privada/mysql_password
 docker secret create sdvlite_admin_password /ruta/privada/admin_password
 docker secret create sdvlite_runner_token /ruta/privada/runner_token
-docker stack deploy --with-registry-auth -c stack.yml sdvlite
+./swarm deploy
 docker stack ps sdvlite
 ```
 
-Configurá el proxy para enviar el dominio completo a http://sdvlite_app:8080 preservando Host y Authorization, incluyendo `/v2/`, `/ci/` y `/mcp`. Ajustá los límites de cuerpo y tiempos de espera. No expongas el puerto del registro directamente. Para Git y Docker usá el dominio público con HTTPS. Verificá /health y un push real.
+Configurá el proxy para enviar el dominio completo a http://sdvlite_app:8080 preservando Host y Authorization, incluyendo `/v2/`, `/ci/` y `/mcp`. Ajustá los límites de cuerpo y tiempos de espera. No expongas el puerto del registro directamente. Para Git usá el dominio público con HTTPS. Verificá /health y un push real.
 
 Etiquetá un único nodo de datos. Hay una réplica de app y otra de registry con volúmenes locales, sin alta disponibilidad. Las copias deben incluir la base MySQL, repos, images y secretos con escrituras detenidas. El stack se validó con docker stack config, pendiente de probar en un clúster real.
 

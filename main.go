@@ -41,8 +41,8 @@ var view = template.Must(template.New("page").Funcs(template.FuncMap{
 		}
 		return strings.ToUpper(s[:1])
 	},
-	"host":     func(s string) string { _, h, _ := strings.Cut(s, "://"); return h },
-	"roleName": func(n int) string { return []string{"", "Lectura", "Escritura", "Administración"}[n] },
+	"registryHost": func() string { return registryHost },
+	"roleName":     func(n int) string { return []string{"", "Lectura", "Escritura", "Administración"}[n] },
 }).Parse(page))
 var db *sql.DB
 var origin = strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/")
@@ -65,22 +65,24 @@ func check(err error) {
 	}
 }
 func initDB() {
-	cfg := mysql.NewConfig()
-	cfg.Net = "tcp"
-	cfg.Addr = os.Getenv("MYSQL_ADDR")
-	cfg.User = os.Getenv("MYSQL_USER")
+	cfg, pool, err := databaseConfig()
+	check(err)
 	cfg.Passwd = secret("mysql_password")
-	cfg.DBName = os.Getenv("MYSQL_DATABASE")
-	cfg.TLSConfig = os.Getenv("MYSQL_TLS")
-	cfg.Timeout = 4 * time.Second
 	con, err := mysql.NewConnector(cfg)
 	check(err)
 	db = sql.OpenDB(con)
-	db.SetMaxOpenConns(6)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxLifetime(4 * time.Minute)
-	for i := 0; i < 40 && db.Ping() != nil; i++ {
-		time.Sleep(2 * time.Second)
+	db.SetMaxOpenConns(pool.open)
+	db.SetMaxIdleConns(pool.idle)
+	db.SetConnMaxLifetime(pool.lifetime)
+	for i := 1; ; i++ {
+		err = db.Ping()
+		if err == nil {
+			break
+		}
+		if i >= pool.attempts {
+			check(err)
+		}
+		time.Sleep(pool.delay)
 	}
 	for _, stmt := range []string{
 		"CREATE TABLE IF NOT EXISTS mcp_tokens (id BIGINT AUTO_INCREMENT PRIMARY KEY,owner VARCHAR(48) NOT NULL,label VARCHAR(80) CHARACTER SET utf8mb4,scope VARCHAR(512) NOT NULL,propose BOOLEAN NOT NULL,digest BINARY(32) UNIQUE NOT NULL,expires DATETIME NOT NULL,INDEX(owner,expires))",
@@ -379,6 +381,7 @@ func ui(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func main() {
+	check(configureURLs())
 	initDB()
 	startSSH()
 	setup()

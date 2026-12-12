@@ -40,6 +40,18 @@ docker compose --profile '*' ps
 docker compose --profile '*' down
 ```
 
+## Configuración
+
+Copiá [`.env.example`](.env.example) a `.env` y descomentá los ajustes que necesites. Por ejemplo, para publicar Git e imágenes en dominios distintos con el registro incluido, configurá estas variables y ejecutá `./start --profile images` detrás del proxy HTTPS.
+
+```dotenv
+PUBLIC_URL=https://git.ejemplo.com
+REGISTRY_PUBLIC_URL=https://imagenes.ejemplo.com
+REGISTRY_URL=http://registry:5000
+```
+
+Enviá `/v2/` del dominio de imágenes a **SDV** para que compruebe los permisos. La [guía de despliegue](docs/despliegue.md) explica cómo conectar MySQL externo, usar otro backend de imágenes, ajustar los recursos y desplegar con `./swarm`. Guardá las contraseñas en archivos privados o Docker Secrets.
+
 ## Cómo se organiza el código
 
 ```text

@@ -4,17 +4,26 @@ services:
     image: ${SDV_IMAGE:?Falta SDV_IMAGE}
     environment:
       MYSQL_ADDR: ${MYSQL_ADDR:?Falta MYSQL_ADDR}
+      MYSQL_TLS: "${MYSQL_TLS:-true}"
+      PUBLIC_URL: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
       MYSQL_USER: ${MYSQL_USER:-sdv}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-sdv}
-      MYSQL_TLS: ${MYSQL_TLS:-true}
-      PUBLIC_URL: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
-      REGISTRY_URL: http://registry:5000
-      GOMEMLIMIT: 48MiB
+      MYSQL_TIMEOUT: ${MYSQL_TIMEOUT:-4s}
+      MYSQL_MAX_OPEN: "${MYSQL_MAX_OPEN:-6}"
+      MYSQL_MAX_IDLE: "${MYSQL_MAX_IDLE:-2}"
+      MYSQL_LIFETIME: ${MYSQL_LIFETIME:-4m}
+      MYSQL_ATTEMPTS: "${MYSQL_ATTEMPTS:-40}"
+      MYSQL_RETRY_DELAY: ${MYSQL_RETRY_DELAY:-2s}
+      SSH_HOST: "${SDV_SSH_HOST:-}"
+      SSH_PORT: "${SDV_SSH_PORT:-2223}"
+      REGISTRY_URL: ${REGISTRY_URL:-http://registry:5000}
+      REGISTRY_PUBLIC_URL: "${REGISTRY_PUBLIC_URL:-}"
+      GOMEMLIMIT: ${GOMEMLIMIT:-48MiB}
       CI_IMAGES: ${CI_IMAGES:-alpine:3.23}
-      GOMAXPROCS: "2"
+      GOMAXPROCS: "${GOMAXPROCS:-2}"
     secrets: [mysql_password, admin_password, runner_token]
-    volumes: ["repos:/repos"]
-    ports: ["2223:2223"]
+    volumes: ["${SDV_REPOS_STORAGE:-repos}:/repos"]
+    ports: ["${SDV_SSH_PORT:-2223}:2223"]
     networks: [proxy, storage]
     healthcheck:
       test: ["CMD","wget","-qO-","http://127.0.0.1:8080/health"]
@@ -27,35 +36,38 @@ services:
         constraints: [node.labels.sdv_lite_data == true]
       resources:
         limits:
-          memory: 192M
+          memory: ${SDV_APP_MEMORY:-192M}
   registry:
-    image: registry:2.8.3
+    image: ${SDV_REGISTRY_IMAGE:-registry:2.8.3}
     environment:
       REGISTRY_HTTP_RELATIVEURLS: "true"
-    volumes: ["images:/var/lib/registry"]
+    volumes: ["${SDV_IMAGES_STORAGE:-images}:/var/lib/registry"]
     networks: [storage]
     deploy:
-      replicas: 1
+      replicas: ${SDV_REGISTRY_REPLICAS:-1}
       placement:
         constraints: [node.labels.sdv_lite_data == true]
       resources:
         limits:
-          memory: 96M
+          memory: ${SDV_REGISTRY_MEMORY:-96M}
   runner:
-    image: docker:29-cli
+    image: ${SDV_RUNNER_IMAGE:-docker:29-cli}
     entrypoint: ["sh","/runner.sh"]
     configs:
-      - source: script_v2
+      - source: script_v3
         target: /runner.sh
     secrets: [runner_token]
     environment:
-      SERVER: https://${SDV_DOMAIN}
+      CI_JOB_MEMORY: ${CI_JOB_MEMORY:-128m}
+      CI_JOB_CPUS: "${CI_JOB_CPUS:-0.5}"
+      CI_JOB_PIDS: "${CI_JOB_PIDS:-64}"
+      SERVER: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     tmpfs:
       - /tmp:size=64m
     deploy:
-      replicas: 1
+      replicas: ${SDV_RUNNER_REPLICAS:-1}
       placement:
         constraints:
           - node.role == worker
@@ -63,7 +75,7 @@ services:
           - node.labels.sdv_lite_data != true
       resources:
         limits:
-          memory: 112M
+          memory: ${SDV_RUNNER_MEMORY:-112M}
 networks:
   proxy:
     external: true
@@ -72,7 +84,7 @@ networks:
     driver: overlay
     internal: true
 configs:
-  script_v2:
+  script_v3:
     file: ./runner.sh
 volumes:
   repos:
@@ -80,7 +92,7 @@ volumes:
 secrets:
   mysql_password:
     external: true
-    name: sdvlite_mysql_password
+    name: ${SDV_MYSQL_SECRET:-sdvlite_mysql_password}
   admin_password:
     external: true
     name: sdvlite_admin_password

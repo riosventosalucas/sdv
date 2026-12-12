@@ -14,8 +14,8 @@ run_plan() {
     script=$(tail -n+3 /tmp/step)
     name="sdv-$HOSTNAME-$id-$i"
     if ! timeout 300 docker run --name "$name" --rm -i --network none --read-only \
-      --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 \
-      --cpus .5 --memory 128m --memory-swap 128m -u 65534:65534 \
+      --cap-drop ALL --security-opt no-new-privileges --pids-limit "$CI_JOB_PIDS" \
+      --cpus "$CI_JOB_CPUS" --memory "$CI_JOB_MEMORY" --memory-swap "$CI_JOB_MEMORY" -u 65534:65534 \
       --tmpfs /tmp:rw,size=64m,mode=1777 --log-driver none --entrypoint /bin/sh "$image" \
       -ec 'mkdir /tmp/project && cd /tmp/project && tar xf - && exec /bin/sh -c "$1"' sdv "$script" </tmp/src.tar; then
       docker container kill "$name" >/dev/null 2>&1 || true
