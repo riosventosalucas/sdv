@@ -1,0 +1,4 @@
+* text=auto eol=lf
+highlight.min.js linguist-vendored
+*.png binary
+*.jpg binary

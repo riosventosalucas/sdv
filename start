@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+umask 077
+mkdir -p .secrets
+chmod 700 .secrets
+for key in mysql_password mysql_root admin_password runner_token; do
+  if [ ! -s ".secrets/$key" ]; then
+    if [ "$key" = mysql_password ] && [ -n "${MYSQL_ADDR:-}" ]; then
+      echo "Falta .secrets/mysql_password para MySQL externo"; exit 1
+    fi
+    openssl rand -hex 24 >".secrets/$key"
+  fi
+  chmod 444 ".secrets/$key"
+done
+if [ -z "${MYSQL_ADDR:-}" ]; then set -- --profile local "$@"; fi
+docker compose "$@" up -d --build --wait --wait-timeout 180

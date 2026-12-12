@@ -1,0 +1,99 @@
+# SDV · Sistema de Versiones
+
+**SDV es una plataforma Git autoalojada para equipos pequeños.** Organizá repositorios en grupos y proyectos, revisá cambios, ejecutá pipelines y publicá imágenes Docker. Los agentes de IA pueden consultar el código mediante MCP con permisos limitados a una parte del árbol.
+
+La aplicación está escrita en Go. El mismo binario sirve la interfaz web, Git por HTTP y SSH, y el servidor MCP. MySQL almacena los metadatos. El runner y el registro de imágenes son opcionales.
+
+> **Beta para equipos de confianza.** SSH permite clonar y descargar cambios. Para subir código usá HTTP(S). El runner interpreta un subconjunto de GitLab CI. El despliegue en Swarm está preparado y requiere validación en el clúster de destino.
+
+[Instalación y Swarm](docs/despliegue.md) · [Guía de uso](docs/uso.md) · [Pipelines](docs/pipelines.md) · [Agentes MCP](docs/mcp.md)
+
+## Inicio rápido
+
+Necesitás Docker Engine con contenedores Linux, Docker Compose con soporte para `--wait`, una terminal POSIX y OpenSSL. Ejecutá los comandos desde la raíz del repositorio clonado.
+
+```sh
+./start
+cat .secrets/admin_password
+```
+
+1. Abrí [http://localhost:3080](http://localhost:3080) e ingresá con el usuario **admin** y la contraseña generada.
+2. Cambiá la contraseña desde el menú de cuenta. El archivo conserva únicamente la contraseña inicial.
+3. Creá un grupo, un proyecto y una aplicación. Copiá la URL de clonación desde la aplicación.
+
+El primer inicio construye la imagen, genera los secretos y levanta MySQL 8.4 localmente. También podés [usar MySQL externo](docs/despliegue.md#mysql-externo) desde el primer arranque.
+
+| Comando | Servicios que inicia |
+| --- | --- |
+| `./start` | SDV y MySQL local, salvo que configures una base externa |
+| `./start --profile images` | Agrega el registro de imágenes |
+| `./start --profile ci` | Agrega el runner |
+| `./start --profile ci --profile images` | Activa los dos servicios opcionales |
+
+> El runner controla el daemon Docker del host mediante su socket. Habilitalo únicamente para código de confianza. En Swarm, asignale un worker dedicado.
+
+Para comprobar el estado o detener la instalación sin borrar volúmenes, usá los siguientes comandos.
+
+```sh
+curl -fsS http://localhost:3080/health
+docker compose --profile '*' ps
+docker compose --profile '*' down
+```
+
+## Cómo se organiza el código
+
+```text
+empresa/                  Grupo
+└── desarrollo/           Subgrupo
+    └── tienda/           Proyecto
+        ├── api           Aplicación con repositorio Git
+        └── web           Aplicación con repositorio Git
+```
+
+La **aplicación** es la unidad que se clona. Cada aplicación tiene sus propias ramas, solicitudes de fusión, pipelines e imágenes. Los permisos de lectura, escritura y administración se heredan desde los niveles superiores.
+
+Si creaste el árbol del ejemplo, podés clonar la aplicación web desde tu terminal.
+
+```sh
+git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
+```
+
+## Funcionalidades
+
+| Área | Qué incluye |
+| --- | --- |
+| Repositorios | Ramas, historial, archivos con resaltado de sintaxis y README en Markdown |
+| Revisión | Diferencias entre ramas o commits, Merge Requests y detección de conflictos |
+| CI/CD | Ejecución en contenedores de trabajos definidos en `.gitlab-ci.yml` o `.sdv.sh` |
+| Imágenes | Registro Docker con autenticación, etiquetas y permisos por aplicación |
+| Agentes MCP | Lectura de código, historial, diffs y logs. Creación opcional de Merge Requests |
+| Despliegue | Docker Compose local y stack para Docker Swarm con MySQL externo |
+
+## Puertos y datos
+
+| Servicio | Dirección local predeterminada |
+| --- | --- |
+| Web, Git HTTP y registro Docker | `localhost:3080` |
+| Git SSH de lectura | `ssh://git@localhost:2223` |
+| MCP por Streamable HTTP | `http://localhost:3080/mcp` |
+
+Compose publica los puertos sobre la interfaz local. MySQL y el registro interno quedan dentro de las redes de Docker. Conservá **la base de datos, los volúmenes de repositorios e imágenes y el directorio privado `.secrets/`** como un conjunto. Antes de migrar o actualizar, consultá la [guía de despliegue](docs/despliegue.md).
+
+## Desarrollo y pruebas
+
+Para trabajar con el código fuente necesitás Go 1.25 o compatible y Git. Los archivos de interfaz se incorporan al binario durante la compilación.
+
+```sh
+go mod verify
+go test ./...
+go vet ./...
+docker build -t sdv:local .
+```
+
+El [flujo de GitHub Actions](.github/workflows/ci.yml) verifica el código, los scripts, Compose y Swarm, y construye la imagen. La prueba de integración `./verify` se ejecuta por separado en una [instancia descartable](docs/uso.md#prueba-de-integración).
+
+## Límites de la beta
+
+No hay protección de ramas, aprobaciones obligatorias, copias automáticas ni alta disponibilidad. Antes de exponer el servicio a Internet, revisá el acceso, el proxy HTTPS, los límites de solicitudes, el aislamiento de CI y el procedimiento de restauración.
+
+El resaltado de código utiliza Highlight.js. Su licencia BSD de tres cláusulas se conserva en [highlight.min.js](highlight.min.js).

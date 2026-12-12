@@ -1,0 +1,69 @@
+# Guía de uso
+
+[Volver al README](../README.md)
+
+## Grupos, proyectos y aplicaciones
+
+Creá grupos desde Inicio. Entrá a un grupo para crear un subgrupo o proyecto. Desde un proyecto creá las aplicaciones. Cada aplicación tiene un repositorio independiente, su pipeline y sus etiquetas Docker. Los permisos se heredan desde los grupos y proyectos hacia las aplicaciones.
+
+Los nombres aceptan minúsculas ASCII, números y guiones, hasta 48 caracteres por nombre y 512 por ruta. La raíz v2 está reservada. El administrador global crea usuarios. Desde Miembros podés otorgar lectura, escritura o administración. Se aplica el máximo entre permisos directos y heredados. Quitar un rol directo no revoca el heredado.
+
+```sh
+git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
+cd web
+printf '%s\n' 'echo "Pipeline correcto"' > .sdv.sh
+git add .sdv.sh
+git commit -m "Agregar prueba"
+git push origin main
+```
+
+El ejemplo asume que ya creaste la aplicación y habilitaste el perfil `ci`. Si el repositorio está vacío, asegurate de que el primer commit quede en la rama `main`.
+
+## Interfaz
+
+La barra lateral permite navegar por tipo o por árbol. Usá Ctrl K (⌘ K en Mac) para buscar por ruta. Cada proyecto muestra la última ejecución por aplicación y las diez más recientes del conjunto. En Miembros se gestionan los accesos directos y se ven los heredados. El menú de cuenta permite cambiar la contraseña.
+
+La vista de repositorio muestra la rama seleccionada, los últimos 20 commits y archivos de texto de hasta 128 KiB. El navegador no modifica el código. La aplicación sirve los estilos y scripts desde el binario de Go. Al modificar ui.css, ui.js o ui.html, reconstruí la imagen con `docker compose up -d --build app`.
+
+## Ramas y revisión de código
+
+El selector cambia la rama de Repositorio y Commits. La lista de archivos muestra el README.md formateado si existe. Al abrir un Markdown se ven tanto la vista previa como el código. El HTML embebido está deshabilitado.
+
+En Comparar se aceptan ramas o identificadores de commits alcanzables desde ramas locales. Un clic en un commit lo compara con su primer padre. Los diffs se limitan a 256 KiB. Merge Requests permite abrir una solicitud entre ramas de la misma aplicación, revisar cambios desde el ancestro común, cerrar y fusionar. Hace falta escritura para estas acciones. Al fusionar se genera un commit con dos padres y se conserva la rama origen. Si las referencias cambiaron, revisá la versión nueva. Resolvé los conflictos localmente. No hay aprobaciones obligatorias ni protección de ramas.
+
+## SSH de lectura
+
+En el menú de cuenta, abrí Claves SSH y pegá tu clave pública OpenSSH (.pub). Evitá compartir la privada. El botón SSH de cada app copia el comando de clonación. Ejemplo local
+
+```sh
+git clone ssh://git@localhost:2223/empresa/desarrollo/tienda/web.git
+```
+
+El usuario SSH es git. Cada clave identifica a una cuenta y se verifican permisos de lectura sobre la aplicación. Se admiten clone y fetch. Para subir cambios configurá HTTP(S) como URL de escritura. En Swarm el puerto 2223 usa TCP directo, separado de HTTPS. Habilitalo únicamente desde las redes autorizadas y asegurá que el dominio resuelva al clúster. Conservá /repos/.sdv_host_key en el respaldo privado del volumen. Al eliminar una clave se revocan las conexiones nuevas.
+
+## Registro de imágenes
+
+Activá el perfil `images`. Para el ejemplo necesitás una imagen local llamada `mi-imagen:local` y acceso de escritura sobre la aplicación.
+
+El registro admite una imagen con múltiples etiquetas por ruta de aplicación. Para publicar desde tu equipo usá tu usuario y contraseña de SDV.
+
+```sh
+docker login localhost:3080 -u admin
+docker tag mi-imagen:local localhost:3080/empresa/desarrollo/tienda/web:v1
+docker push localhost:3080/empresa/desarrollo/tienda/web:v1
+docker pull localhost:3080/empresa/desarrollo/tienda/web:v1
+docker logout localhost:3080
+```
+
+## Prueba de integración
+
+Ejecutá esta prueba únicamente sobre un entorno descartable, antes de cambiar la contraseña inicial del administrador.
+
+```sh
+./start --profile ci --profile images
+./verify
+```
+
+En una instalación local de prueba con la contraseña inicial, `./verify` crea un grupo y lector aleatorios, prueba Git, verifica rechazos de escritura y lectura fuera del grupo, ejecuta un pipeline y publica Alpine en el registro. Deja esos datos en la instancia. Requiere Bash, Git, curl, Docker y OpenSSL.
+
+Los rechazos 403 al intentar escribir con solo lectura y 404 al consultar otra aplicación son resultados esperados. Buscá el mensaje final de éxito y verificá que el comando termine con código cero.

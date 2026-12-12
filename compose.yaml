@@ -1,0 +1,81 @@
+name: sdv
+services:
+  app:
+    image: ${SDV_IMAGE:-sdv:local}
+    build: .
+    environment:
+      MYSQL_ADDR: ${MYSQL_ADDR:-mysql:3306}
+      MYSQL_USER: ${MYSQL_USER:-sdv}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-sdv}
+      MYSQL_TLS: ${MYSQL_TLS:-false}
+      PUBLIC_URL: http://localhost:${SDV_HTTP_PORT:-3080}
+      SSH_PORT: "${SDV_SSH_PORT:-2223}"
+      REGISTRY_URL: http://registry:5000
+      GOMEMLIMIT: 48MiB
+      CI_IMAGES: ${CI_IMAGES:-alpine:3.23}
+      GOMAXPROCS: "2"
+    mem_limit: 192m
+    restart: unless-stopped
+    volumes: [repos:/repos]
+    ports:
+      - "127.0.0.1:${SDV_HTTP_PORT:-3080}:8080"
+      - "127.0.0.1:${SDV_SSH_PORT:-2223}:2223"
+    secrets: [admin_password, mysql_password, runner_token]
+    networks: [default, storage]
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  mysql:
+    image: mysql:8.4
+    profiles: [local]
+    restart: unless-stopped
+    mem_limit: 512m
+    command: ["--innodb-buffer-pool-size=48M","--performance-schema=OFF","--max-connections=20","--mysqlx=OFF","--temptable-max-ram=16M","--table-open-cache=200"]
+    environment:
+      MYSQL_DATABASE: sdv
+      MYSQL_USER: sdv
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root
+    volumes: [database:/var/lib/mysql]
+    secrets: [mysql_password, mysql_root]
+    networks: [storage]
+  registry:
+    image: registry:2.8.3
+    profiles: [images]
+    environment:
+      REGISTRY_HTTP_RELATIVEURLS: "true"
+    mem_limit: 96m
+    restart: unless-stopped
+    volumes: [images:/var/lib/registry]
+    networks: [storage]
+  runner:
+    image: docker:29-cli
+    profiles: [ci]
+    entrypoint: ["sh","/runner.sh"]
+    environment:
+      SERVER: http://app:8080
+    secrets: [runner_token]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./runner.sh:/runner.sh:ro
+    tmpfs: ["/tmp:size=64m"]
+    mem_limit: 112m
+    restart: unless-stopped
+networks:
+  storage:
+    internal: true
+volumes:
+  database:
+  repos:
+  images:
+secrets:
+  mysql_root:
+    file: .secrets/mysql_root
+  mysql_password:
+    file: .secrets/mysql_password
+  admin_password:
+    file: .secrets/admin_password
+  runner_token:
+    file: .secrets/runner_token

@@ -1,0 +1,89 @@
+version: "3.8"
+services:
+  app:
+    image: ${SDV_IMAGE:?Falta SDV_IMAGE}
+    environment:
+      MYSQL_ADDR: ${MYSQL_ADDR:?Falta MYSQL_ADDR}
+      MYSQL_USER: ${MYSQL_USER:-sdv}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-sdv}
+      MYSQL_TLS: ${MYSQL_TLS:-true}
+      PUBLIC_URL: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
+      REGISTRY_URL: http://registry:5000
+      GOMEMLIMIT: 48MiB
+      CI_IMAGES: ${CI_IMAGES:-alpine:3.23}
+      GOMAXPROCS: "2"
+    secrets: [mysql_password, admin_password, runner_token]
+    volumes: ["repos:/repos"]
+    ports: ["2223:2223"]
+    networks: [proxy, storage]
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://127.0.0.1:8080/health"]
+      interval: 20s
+      start_period: 90s
+      timeout: 5s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.sdv_lite_data == true]
+      resources:
+        limits:
+          memory: 192M
+  registry:
+    image: registry:2.8.3
+    environment:
+      REGISTRY_HTTP_RELATIVEURLS: "true"
+    volumes: ["images:/var/lib/registry"]
+    networks: [storage]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.sdv_lite_data == true]
+      resources:
+        limits:
+          memory: 96M
+  runner:
+    image: docker:29-cli
+    entrypoint: ["sh","/runner.sh"]
+    configs:
+      - source: script_v2
+        target: /runner.sh
+    secrets: [runner_token]
+    environment:
+      SERVER: https://${SDV_DOMAIN}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    tmpfs:
+      - /tmp:size=64m
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == worker
+          - node.labels.sdv_lite_ci == true
+          - node.labels.sdv_lite_data != true
+      resources:
+        limits:
+          memory: 112M
+networks:
+  proxy:
+    external: true
+    name: ${SDV_PROXY_NETWORK:-proxy}
+  storage:
+    driver: overlay
+    internal: true
+configs:
+  script_v2:
+    file: ./runner.sh
+volumes:
+  repos:
+  images:
+secrets:
+  mysql_password:
+    external: true
+    name: sdvlite_mysql_password
+  admin_password:
+    external: true
+    name: sdvlite_admin_password
+  runner_token:
+    external: true
+    name: sdvlite_runner_token

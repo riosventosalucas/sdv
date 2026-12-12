@@ -1,0 +1,36 @@
+# Configuración privada y copias de seguridad
+.secrets/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.log
+*.tar
+*.tar.gz
+*.zip
+.sdv_host_key
+
+# Entornos locales, demos y rutas anteriores
+/.local/
+/landingpage/
+
+# Compilación y herramientas
+/sdv
+/bin/
+/dist/
+/tmp/
+*.test
+coverage.out
+coverage.html
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+*.swp

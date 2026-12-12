@@ -1,0 +1,37 @@
+name: Verificar SDV
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verificar Go
+        run: |
+          go mod verify
+          test -z "$(gofmt -l *.go)"
+          go vet ./...
+          go test ./...
+      - name: Validar scripts y despliegues
+        env:
+          SDV_DOMAIN: git.example.org
+          MYSQL_ADDR: db.example.org:3306
+          SDV_IMAGE: sdv:test
+        run: |
+          sh -n start
+          sh -n runner.sh
+          bash -n verify
+          node --check ui.js
+          docker compose --profile '*' config --quiet
+          docker stack config -c stack.yml > /dev/null
+      - name: Construir la imagen
+        run: docker build -t sdv:test .

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Ejecutar solo sobre una instalación local de prueba. Crea un grupo y un lector.
+set -euo pipefail
+cd "$(dirname "$0")"
+registry="localhost:${SDV_HTTP_PORT:-3080}"
+base="http://$registry"
+group=${SDV_TEST_GROUP:-prueba-$(openssl rand -hex 4)}
+reader=lector-$group
+project=$group/subgrupo/proyecto1/app1
+pwdreader=$(openssl rand -hex 18)
+admin=$(cat .secrets/admin_password)
+work=$(mktemp -d)
+export DOCKER_CONFIG=$work
+trap 'docker logout "$registry" >/dev/null 2>&1 || true; find "$work" -depth -delete' EXIT
+post(){
+  code=$(curl -sS -b "$work/cookies" -c "$work/cookies" -o "$work/page" -w '%{http_code}' -H "Origin: $base" "$base/" "$@")
+  test "$code" = 303 || { echo "Falló $1 $2 ($code)"; exit 1; }
+}
+post -d action=login -d name=admin --data-urlencode "password=$admin"
+post -d action=group -d "name=$group"
+post -d action=group -d name=subgrupo -d "path=$group"
+post -d action=group -d name=subgrupo2 -d "path=$group"
+post -d action=project -d name=proyecto1 -d "path=$group/subgrupo"
+post -d action=project -d name=proyecto2 -d "path=$group/subgrupo"
+for app in app1 app2; do post -d action=app -d "name=$app" -d "path=$group/subgrupo/proyecto1"; done
+for app in app5 app3; do post -d action=app -d "name=$app" -d "path=$group/subgrupo/proyecto2"; done
+post -d action=user -d "name=$reader" -d "password=$pwdreader"
+post -d action=grant -d "path=$group/subgrupo/proyecto1" -d "name=$reader" -d level=1
+reject(){
+ curl -fsS -b "$work/cookies" -H "Origin: $base" -d "action=$1" -d "path=$2" -d name=invalido "$base/" >"$work/page"
+ grep -q 'Las aplicaciones solo se crean dentro de proyectos' "$work/page"
+}
+reject app "$group/subgrupo"
+reject project "$group/subgrupo/proyecto1"
+reject group "$group/subgrupo/proyecto1"
+reject app "$project"
+authgit(){
+ local token
+ token=$(printf '%s:%s' "$1" "$2"|base64 |tr -d '\n')
+ shift 2
+ GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c "http.extraHeader=Authorization: Basic $token" "$@"
+}
+git init -q -b main "$work/demo"
+echo 'echo "Hola, equipo"' >"$work/demo/hola.sh"
+echo 'test "$(sh hola.sh)" = "Hola, equipo" && echo "Prueba correcta"' >"$work/demo/.sdv.sh"
+git -C "$work/demo" add .
+git -C "$work/demo" -c user.name=admin -c user.email=admin@example.invalid commit -m 'Primer pipeline'
+authgit admin "$admin" -C "$work/demo" push "$base/$project.git" main
+authgit "$reader" "$pwdreader" clone "$base/$project.git" "$work/clone"
+if authgit "$reader" "$pwdreader" -C "$work/clone" push origin main:other; then exit 1; fi
+if authgit "$reader" "$pwdreader" ls-remote "$base/$group/subgrupo/proyecto2/app3.git"; then exit 1; fi
+img=$registry/$project:demo
+printf '%s' "$admin" | docker login "$registry" -u admin --password-stdin
+docker pull alpine:3.23 >/dev/null
+docker tag alpine:3.23 "$img"
+docker push "$img"
+docker pull "$img"
+for attempt in {1..20}; do
+  curl -fsS -b "$work/cookies" "$base/?p=$project&tab=pipelines" >"$work/page"
+  curl -fsS -b "$work/cookies" "$base/?p=$project&tab=images" >>"$work/page"
+  if grep -q 'Prueba correcta' "$work/page" && grep -q '<p>demo</p>' "$work/page"; then
+    echo "Pruebas correctas en $project"; exit 0
+  fi
+  sleep 2
+done
+exit 1
