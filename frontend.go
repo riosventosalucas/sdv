@@ -96,7 +96,7 @@ func (p *Page) activity() {
 	}
 	rows, err := db.Query(`SELECT COALESCE((SELECT branch FROM ci_plans WHERE job=j.id),'main'),j.id,LEFT(j.rev,8),j.state,IF(?,COALESCE(j.output,''),''),n.path,COALESCE(DATE_FORMAT(j.started,'%Y-%m-%dT%H:%i:%sZ'),'')
  FROM jobs j JOIN nodes n ON n.storage=j.path
- WHERE n.path=? OR LOCATE(CONCAT(?,'/'),n.path)=1 ORDER BY j.id DESC LIMIT 10`, p.Current.IsApp(), p.Current.Path, p.Current.Path)
+ WHERE n.path=? OR (? AND LOCATE(CONCAT(?,'/'),n.path)=1) ORDER BY j.id DESC LIMIT 10`, p.Current.HasRepo(), p.Current.Path, !p.Current.HasRepo(), p.Current.Path)
 	if err != nil {
 		return
 	}

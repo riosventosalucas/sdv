@@ -49,3 +49,4 @@ jobs:
           docker pull alpine:3.23
           ./start --profile images
           python3 tests/agents.py 13084
+          python3 tests/agents.py 13084 --project

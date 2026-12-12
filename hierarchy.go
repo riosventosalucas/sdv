@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 )
 
@@ -27,6 +29,7 @@ type Node struct {
 }
 
 func (n *Node) Name() string    { return n.Path[strings.LastIndex(n.Path, "/")+1:] }
+func (n *Node) HasRepo() bool   { return n.Storage != "" }
 func (n *Node) IsApp() bool     { return n.Kind == App }
 func (n *Node) IsProject() bool { return n.Kind == Project }
 func (n *Node) IsGroup() bool   { return n.Kind == Group && n.Path != "" }
@@ -35,6 +38,18 @@ func (n *Node) Permits(k Kind) bool {
 		return k == Group
 	}
 	return (n.IsGroup() && (k == Group || k == Project)) || (n.IsProject() && k == App)
+}
+func (n *Node) CanEnableRepo() bool {
+	if !n.IsProject() || n.HasRepo() {
+		return false
+	}
+	for _, child := range n.Children {
+		// Algunas instalaciones antiguas ya usan la ruta corta para una aplicación.
+		if child.Storage == n.Path {
+			return false
+		}
+	}
+	return true
 }
 func (n *Node) Count(k Kind) int {
 	count := 0
@@ -46,7 +61,7 @@ func (n *Node) Count(k Kind) int {
 	return count
 }
 func (n *Node) Summary() string {
-	if n.IsApp() {
+	if n.HasRepo() {
 		return "Repositorio Git"
 	}
 	if n.IsProject() {
@@ -84,12 +99,42 @@ func migrateNodes() {
 		_, err := db.Exec("ALTER TABLE nodes CHANGE project kind TINYINT NOT NULL, ADD storage VARCHAR(512) UNIQUE")
 		check(err)
 	}
+	_, err := db.Exec("UPDATE nodes SET kind=?,storage=path WHERE kind=?", Project, legacyProject)
+	check(err)
+}
+
+// Activar un proyecto existente conserva los repositorios y permisos de sus aplicaciones.
+func enableProjectRepo(user, path string) string {
+	if role(user, path) != 3 {
+		return "Necesitás administración del proyecto."
+	}
 	tx, err := db.Begin()
-	check(err)
+	if err != nil {
+		return "Base no disponible."
+	}
 	defer tx.Rollback()
-	_, err = tx.Exec("INSERT INTO nodes(path,kind,storage) SELECT CONCAT(path,'/principal'),?,path FROM nodes WHERE kind=?", App, legacyProject)
-	check(err)
-	_, err = tx.Exec("UPDATE nodes SET kind=? WHERE kind=?", Project, legacyProject)
-	check(err)
-	check(tx.Commit())
+	var canonical string
+	if tx.QueryRow("SELECT path FROM nodes WHERE path=? AND kind=? AND storage IS NULL FOR UPDATE", path, Project).Scan(&canonical) != nil || canonical != path {
+		return "Elegí un proyecto sin repositorio propio."
+	}
+	if _, err = tx.Exec("UPDATE nodes SET storage=path WHERE path=?", path); err != nil {
+		return "La ruta Git ya está en uso. Revisá las aplicaciones del proyecto."
+	}
+	if msg := initRepository(path); msg != "" {
+		return msg
+	}
+	if tx.Commit() != nil {
+		return "No se pudo guardar."
+	}
+	return ""
+}
+
+func initRepository(path string) string {
+	if _, err := os.Lstat(repo(path)); !os.IsNotExist(err) {
+		return "La ubicación del repositorio no está disponible."
+	}
+	if exec.Command("git", "init", "--bare", "-b", "main", repo(path)).Run() != nil {
+		return "Error al crear el repositorio."
+	}
+	return ""
 }

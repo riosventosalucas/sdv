@@ -15,6 +15,10 @@ type CreateInput struct {
 	Parent string `json:"parent" jsonschema:"Full parent path. Empty only for a root group with global administration."`
 	Name   string `json:"name" jsonschema:"Lowercase slug with digits and hyphens"`
 }
+type CreateProjectInput struct {
+	CreateInput
+	Mode string `json:"mode,omitempty" jsonschema:"repository (default) creates a direct Git repository. container creates a project only for child applications."`
+}
 type GrantInput struct {
 	NodeInput
 	User  string `json:"user"`
@@ -55,17 +59,20 @@ func registerActions(s *catalog) {
 	if s.access < adminAccess {
 		return
 	}
-	for kind, action := range map[string]string{"group": "group", "project": "project", "application": "app"} {
-		register(s, "create_"+kind, "Create a "+kind+" under parent. Groups contain groups and projects. Projects contain applications.", false, func(a Agent, in CreateInput) (Records, error) {
-			if !a.allows(in.Parent) {
-				return nil, denied
-			}
-			if msg := change(&http.Request{PostForm: url.Values{"action": {action}, "path": {in.Parent}, "name": {in.Name}}}, a.Owner); msg != "" {
-				return nil, errors.New(msg)
-			}
-			return Records{"path": strings.TrimPrefix(in.Parent+"/"+in.Name, "/"), "kind": kind}, nil
-		})
-	}
+	register(s, "create_group", "Create a group or subgroup.", false, func(a Agent, in CreateInput) (Records, error) { return createNode(a, in, "group", "") })
+	register(s, "create_project", "Create a project with its own Git repository by default. Use the returned path as app. No child application is needed.", false, func(a Agent, in CreateProjectInput) (Records, error) {
+		return createNode(a, in.CreateInput, "project", in.Mode)
+	})
+	register(s, "create_application", "Add an optional independent repository below a project only when a separate application is requested.", false, func(a Agent, in CreateInput) (Records, error) { return createNode(a, in, "app", "") })
+	register(s, "enable_project_repository", "Initialize an empty Git repository directly on an existing container project. Existing applications and their data stay separate.", false, func(a Agent, in NodeInput) (Records, error) {
+		if !a.manages(in.Path) {
+			return nil, denied
+		}
+		if msg := enableProjectRepo(a.Owner, in.Path); msg != "" {
+			return nil, errors.New(msg)
+		}
+		return nodeRecord(in.Path, Project, in.Path), nil
+	})
 	register(s, "list_members", "List direct grants at a node. Permissions inherited from ancestors still apply.", true, listMembers)
 	register(s, "set_member_role", "Set or revoke a user's direct grant on a group, project or app, including descendants.", false, setMember)
 	if s.access == globalAccess {
@@ -77,6 +84,33 @@ func registerActions(s *catalog) {
 			return Records{"user": in.Name}, nil
 		})
 	}
+}
+
+func createNode(a Agent, in CreateInput, action, mode string) (Records, error) {
+	if !a.allows(in.Parent) {
+		return nil, denied
+	}
+	f := url.Values{"action": {action}, "path": {in.Parent}, "name": {in.Name}, "mode": {mode}}
+	if msg := change(&http.Request{PostForm: f}, a.Owner); msg != "" {
+		return nil, errors.New(msg)
+	}
+	path := strings.TrimPrefix(in.Parent+"/"+in.Name, "/")
+	kind := map[string]Kind{"group": Group, "project": Project, "app": App}[action]
+	storage := ""
+	if kind == App || kind == Project && mode != "container" {
+		storage = path
+	}
+	return nodeRecord(path, kind, storage), nil
+}
+
+func nodeRecord(path string, kind Kind, storage string) Records {
+	item := Records{"path": path, "kind": map[Kind]string{Group: "group", Project: "project", App: "application"}[kind], "has_repository": storage != ""}
+	if storage != "" {
+		item["clone_url"] = origin + "/" + storage + ".git"
+		item["image"] = registryHost + "/" + storage
+		item["app"] = path
+	}
+	return item
 }
 
 func listNodes(a Agent, in ListInput) (Records, error) {
@@ -97,11 +131,7 @@ func listNodes(a Agent, in ListInput) (Records, error) {
 		if rows.Scan(&path, &kind, &storage) != nil || !a.allows(path) {
 			return nil, denied
 		}
-		item := Records{"path": path, "kind": map[Kind]string{Group: "group", Project: "project", App: "application"}[kind]}
-		if kind == App {
-			item["clone_url"] = origin + "/" + storage + ".git"
-			item["image"] = registryHost + "/" + storage
-		}
+		item := nodeRecord(path, kind, storage)
 		nodes = append(nodes, item)
 	}
 	return Records{"scope": a.Scope, "nodes": nodes, "next": next}, rows.Err()

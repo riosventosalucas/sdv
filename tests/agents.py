@@ -69,7 +69,10 @@ mcp(root, "create_group", parent="", name=group)
 admin = issue(group, 3)
 call(admin, "create_group", 400, parent="", name="outside")
 call(admin, "create_user", 404, name=user)
-call(admin, "create_project", parent=group, name="demo")
+created = mcp(admin, "create_project", parent=group, name="demo")
+assert created["app"] == project and created["clone_url"] == base + "/" + project + ".git"
+assert call(admin, "list_applications")["applications"] == [project]
+assert "Repositorio vacío" in web.open(base + "/?p=" + project).read().decode()
 call(admin, "create_application", parent=project, name="web")
 call(admin, "create_application", parent=project, name="other")
 pw = secrets.token_hex(16)
@@ -118,11 +121,33 @@ assert project in user_web.open(base + "/?p=" + project).read().decode()
 form("/?tab=users", action="promote", name=user)
 request(global_token, "/api/v1/tools", status=401)
 form("/?tab=users", action="demote", name=user)
+assert len(call(admin, "list_nodes")["nodes"]) == 4
+if "--project" in sys.argv:
+    # Simular un proyecto creado con la estructura anterior, sin alterar su aplicación.
+    parent = group + "/saas"
+    app = parent + "/barberia"
+    legacy = app + "/principal"
+    call(admin, "create_group", parent=group, name="saas")
+    old = call(admin, "create_project", parent=parent, name="barberia", mode="container")
+    assert not old["has_repository"]
+    call(admin, "create_application", parent=app, name="principal")
+    mcp(admin, "commit_files", app=legacy, branch="main", expected_head="", message="original",
+        changes=[{"action": "create", "path": "original.txt", "content": "original"}])
+    assert "Activar repositorio Git" in web.open(base + "/?p=" + app).read().decode()
+    call(admin, "enable_project_repository", 400, path=group)
+    result = mcp(admin, "enable_project_repository", path=app)
+    assert result["clone_url"] == base + "/" + app + ".git"
+    call(admin, "enable_project_repository", 400, path=app)
+    assert call(admin, "read_file", app=legacy, path="original.txt")["content"] == "original"
+    assert not call(admin, "list_branches", app=app)["branches"]
+    assert legacy in web.open(base + "/?p=" + app + "&tab=applications").read().decode()
+    page = web.open(base + "/?p=" + app).read().decode()
+    assert "git clone " + result["clone_url"] in page and "Repositorio vacío" in page
 dev = issue(app, 2)
 reader = issue(app, 0)
 proposal = issue(app, 1)
-assert call(dev, "list_applications")["applications"] == [app]
-assert len(call(admin, "list_nodes")["nodes"]) == 4
+expected = [app, legacy] if "--project" in sys.argv else [app]
+assert call(dev, "list_applications")["applications"] == expected
 call(dev, "list_branches", 400, app=project + "/other")
 call(reader, "create_merge_request", 404)
 call(proposal, "commit_files", 404)
@@ -154,6 +179,10 @@ call(dev, "merge_merge_request", 400, app=app, id=second, base=head, head=head)
 mcp(dev, "merge_merge_request", app=app, id=second, base=sha, head=head)
 call(dev, "delete_branch", app=app, branch="feature/test", expected_head=head)
 assert mcp(reader, "read_file", app=app, path="README.md")["content"] == "cambio"
+assert "cambio" in web.open(base + "/?p=" + app).read().decode()
+if "--project" in sys.argv:
+    assert call(admin, "read_file", app=legacy, path="original.txt")["content"] == "original"
+    assert not call(admin, "list_pipelines", app=legacy)["pipelines"]
 request(dev, "/v2/" + app + "/tags/list", basic=True, status=404)
 request(dev, "/" + app + ".git/info/refs?service=git-upload-pack", basic=True)
 request(dev, "/" + project + "/other.git/info/refs?service=git-upload-pack", basic=True, status=404)
@@ -168,6 +197,14 @@ with tempfile.TemporaryDirectory() as work:
         subprocess.run(args, input=data, cwd=work, env=env, check=True, stdout=subprocess.DEVNULL)
 
     run("git", "clone", "-q", base + "/" + app + ".git", "repo")
+    if "--project" in sys.argv:
+        run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "key")
+        form("/?tab=keys", action="addKey", label=group, key=Path(work, "key.pub").read_text())
+        ssh_port = int(os.environ.get("SDV_SSH_PORT", "2223"))
+        env["GIT_SSH_COMMAND"] = (f"ssh -F /dev/null -i {work}/key -o IdentitiesOnly=yes "
+                                  f"-o UserKnownHostsFile={work}/hosts -o StrictHostKeyChecking=accept-new")
+        run("git", "clone", "-q", f"ssh://git@localhost:{ssh_port}/{app}.git", "ssh-repo")
+        assert Path(work, "ssh-repo/README.md").read_text() == "cambio"
     run("git", "-C", "repo", "push", "-q", "origin", "main:agent-push")
     assert "agent-push" in call(dev, "list_branches", app=app)["branches"]
     host = base.removeprefix("http://")

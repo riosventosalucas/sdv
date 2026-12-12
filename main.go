@@ -214,6 +214,8 @@ func change(r *http.Request, user string) string {
 		default:
 			return "Rol inválido."
 		}
+	case "enableRepo":
+		return enableProjectRepo(user, path)
 	case "group", "project", "app":
 		if role(user, path) < 3 || !slug.MatchString(name) {
 			return "Revisá el nombre y los permisos."
@@ -231,7 +233,10 @@ func change(r *http.Request, user string) string {
 			return "Ruta no admitida."
 		}
 		var storage any
-		if kind == App {
+		if kind == Project && f("mode") != "" && f("mode") != "repository" && f("mode") != "container" {
+			return "Tipo de proyecto inválido."
+		}
+		if kind == App || (kind == Project && f("mode") != "container") {
 			storage = full
 		}
 		tx, e := db.Begin()
@@ -242,9 +247,9 @@ func change(r *http.Request, user string) string {
 		if _, e = tx.Exec("INSERT INTO nodes(path,kind,storage) VALUES(?,?,?)", full, kind, storage); e != nil {
 			return "El nombre ya existe o no está disponible."
 		}
-		if kind == App {
-			if e = exec.Command("git", "init", "--bare", "-b", "main", repo(full)).Run(); e != nil {
-				return "Error al crear el repositorio."
+		if storage != nil {
+			if msg := initRepository(full); msg != "" {
+				return msg
 			}
 		}
 		if tx.Commit() != nil {
@@ -349,6 +354,12 @@ func ui(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "MySQL", 500)
 				return
 			}
+		case "applications":
+			if !p.Current.IsProject() || !p.Current.HasRepo() {
+				p.Tab = ""
+			} else {
+				p.latestJobs()
+			}
 		case "pipelines":
 			if path == "" {
 				p.Tab = ""
@@ -358,7 +369,7 @@ func ui(w http.ResponseWriter, r *http.Request) {
 				p.Tab = ""
 			}
 		case "images", "commits", "compare", "mrs":
-			if !p.Current.IsApp() {
+			if !p.Current.HasRepo() {
 				p.Tab = ""
 			}
 		case "groups", "projects", "apps", "keys", "mcp":
@@ -371,7 +382,7 @@ func ui(w http.ResponseWriter, r *http.Request) {
 		if p.Tab == "mcp" {
 			p.tokens()
 		}
-		if p.Current.IsApp() {
+		if p.Current.HasRepo() && p.Tab != "applications" {
 			if p.Tab == "images" {
 				p.Tags = tags(p.Current.Storage)
 			}
@@ -379,7 +390,7 @@ func ui(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.Tab == "" || p.Tab == "pipelines" {
 			p.activity()
-			if p.Current.IsProject() && p.Tab == "" {
+			if p.Current.IsProject() && !p.Current.HasRepo() && p.Tab == "" {
 				p.latestJobs()
 			}
 		}

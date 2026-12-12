@@ -54,7 +54,7 @@ func TestMCPPermissions(t *testing.T) {
 				}
 			}
 		}
-		if writes != []int{0, 1, 9, 13, 14}[access] || len(result.Tools)-writes != []int{11, 11, 11, 12, 13}[access] {
+		if writes != []int{0, 1, 9, 14, 15}[access] || len(result.Tools)-writes != []int{11, 11, 11, 12, 13}[access] {
 			t.Fatalf("herramientas inesperadas: %d", len(result.Tools))
 		}
 		session.Close()

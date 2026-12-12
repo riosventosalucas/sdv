@@ -104,7 +104,7 @@ El puerto 2223 de SSH requiere acceso TCP directo. Limitá las redes permitidas.
 
 Para un respaldo consistente, esperá a que terminen los trabajos y detené el runner, la aplicación y el registro. Conservá una copia de MySQL y de ambos volúmenes junto con los secretos en almacenamiento privado. Probá la restauración en un entorno separado. El comando `docker compose down -v` borra los volúmenes.
 
-Al actualizar desde la primera versión de SDV hacé una copia de MySQL antes del primer arranque. La migración requiere temporalmente permisos ALTER, CREATE e INSERT sobre nodes. Cada proyecto anterior recibe una app llamada principal. Sus rutas Git y Docker originales se conservan, al igual que el historial de ejecuciones. Usá las rutas que muestra la aplicación. Los proyectos nuevos empiezan vacíos.
+Al actualizar desde la primera versión de SDV hacé una copia de MySQL antes del primer arranque. La migración requiere temporalmente permisos ALTER, CREATE e INSERT sobre nodes. Los proyectos de la primera versión conservan sus rutas Git y Docker y el historial de ejecuciones. Si ya usabas proyectos con aplicaciones, la actualización no los modifica. Para habilitar un repositorio vacío en un proyecto existente usá **Activar repositorio Git**. Si una aplicación anterior ya usa esa ruta, conservá su URL. Después del despliegue reconectá los clientes MCP para actualizar el catálogo de herramientas.
 
 ## Consumo
 

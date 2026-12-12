@@ -178,7 +178,7 @@ func (p *Page) gitPage(r *http.Request) {
 func reviewAction(r *http.Request, user string) string {
 	f := r.PostFormValue
 	var path string
-	if role(user, f("path")) < 2 || db.QueryRow("SELECT storage FROM nodes WHERE path=? AND kind=?", f("path"), App).Scan(&path) != nil {
+	if role(user, f("path")) < 2 || db.QueryRow("SELECT storage FROM nodes WHERE path=? AND storage IS NOT NULL", f("path")).Scan(&path) != nil {
 		return "Necesitás acceso de escritura."
 	}
 	pushes.Lock()

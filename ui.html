@@ -37,7 +37,7 @@
 <dialog id="issue"><form method="post" class="stack">
 <h2>Nuevo token MCP<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <label>Nombre del agente<input required name="label" maxlength="80" placeholder="Ej. Revisor de código" autofocus></label>
-<label>Alcance<select required name="scope"><option value="">Seleccioná una aplicación, proyecto o grupo</option>{{if .Admin}}<option value="*">Toda la plataforma</option>{{end}}{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
+<label>Alcance<select required name="scope"><option value="">Seleccioná un proyecto, aplicación o grupo</option>{{if .Admin}}<option value="*">Toda la plataforma</option>{{end}}{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
 <small>Incluye todos los descendientes, también los futuros. El agente podrá leer código, diffs y logs de pipelines. Los logs pueden contener secretos.</small>
 <label>Vencimiento<select name="days"><option value="1">1 día</option><option value="7" selected>7 días</option><option value="30">30 días</option><option value="90">90 días</option></select></label>
 <label>Permisos<select name="access">
@@ -100,13 +100,16 @@
 {{define "status"}}<span class="status {{.State}}">{{if eq .State "correcto"}}{{template "i" "check"}}Correcto{{else if eq .State "falló"}}{{template "i" "close"}}Falló{{else}}{{template "i" "clock"}}{{.State}}{{end}}</span>{{end}}
 {{define "jobs"}}<div class="box jobs">{{range .Jobs}}
 <details id="job-{{.ID}}"><summary>{{template "status" .}}<b>#{{.ID}}</b><span class="grow ellipsis">{{.Name}} · {{.Branch}}</span><code>{{.Rev}}</code>{{if .Date}}<time datetime="{{.Date}}">{{.Date}}</time>{{end}}{{template "i" "down"}}</summary>
-{{if $.Current.IsApp}}<pre>{{if .Output}}{{.Output}}{{else}}Sin salida disponible.{{end}}</pre>{{else}}<a class="loglink" href="/?p={{.Path}}&tab=pipelines#job-{{.ID}}">Ver ejecución en {{.Path}} {{template "i" "right"}}</a>{{end}}</details>
+{{if $.Current.HasRepo}}<pre>{{if .Output}}{{.Output}}{{else}}Sin salida disponible.{{end}}</pre>{{else}}<a class="loglink" href="/?p={{.Path}}&tab=pipelines#job-{{.ID}}">Ver ejecución en {{.Path}} {{template "i" "right"}}</a>{{end}}</details>
 {{else}}<div class="empty">{{template "i" "pipeline"}} Todavía no hay ejecuciones. Agregá <code>.gitlab-ci.yml</code> en la raíz de la aplicación y hacé push.</div>{{end}}</div>{{end}}
 {{define "listitem"}}<a class="line entry" href="/?p={{.Path}}" data-name="{{.Name}}"><span class="tile {{template "kind" .}}">{{template "symbol" .}}</span><div class="grow"><b>{{.Name}}</b><small>{{.Path}}</small></div><span class="meta">{{.Summary}}</span>{{template "i" "right"}}</a>{{end}}
 {{define "filter"}}<div class="toolbar"><label class="filter">{{template "i" "search"}}<input id="filter" type="search" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre"></label><button id="order" aria-label="Cambiar orden" title="Cambiar orden">{{template "i" "sort"}}<span>A–Z</span></button></div>{{end}}
 {{define "create"}}<dialog id="{{.}}"><form method="post" class="stack"><h2>{{if eq . "app"}}Nueva aplicación{{else if eq . "project"}}Nuevo proyecto{{else}}Nuevo grupo{{end}}<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <input type="hidden" name="path" data-parent><label>Nombre<input name="name" required autofocus maxlength="48" pattern="[a-z0-9][a-z0-9\-]*" placeholder="nombre-en-minusculas"></label>
-<small>Usá minúsculas, números y guiones. Hasta 48 caracteres.</small><div class="actions"><button type="button" data-close>Cancelar</button><button class="primary" name="action" value="{{.}}">Crear {{if eq . "app"}}aplicación{{else if eq . "project"}}proyecto{{else}}grupo{{end}}</button></div></form></dialog>{{end}}
+<small>Usá minúsculas, números y guiones. Hasta 48 caracteres.</small>
+{{if eq . "project"}}<label>Tipo de proyecto<select name="mode"><option value="repository">Con repositorio Git propio</option><option value="container">Solo agrupar aplicaciones</option></select></label>
+<small>Con repositorio propio podés clonar el proyecto directamente. En ambos casos podés agregar aplicaciones independientes.</small>{{end}}
+<div class="actions"><button type="button" data-close>Cancelar</button><button class="primary" name="action" value="{{.}}">Crear {{if eq . "app"}}aplicación{{else if eq . "project"}}proyecto{{else}}grupo{{end}}</button></div></form></dialog>{{end}}
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Current}}{{.Current.Path}} · {{end}}SDV · Sistema de Versiones</title>
@@ -169,20 +172,25 @@
 <div class="title"><h1>{{if .Path}}{{.Name}}{{else if eq $.Tab "users"}}Usuarios{{else if eq $.Tab "mcp"}}Agentes MCP{{else if eq $.Tab "groups"}}Grupos{{else if eq $.Tab "apps"}}Aplicaciones{{else if eq $.Tab "projects"}}Proyectos{{else}}Espacio de trabajo{{end}}</h1>
 {{if .Path}}<span class="private">{{template "i" "lock"}}Privado</span>{{end}}</div>
 <p>{{if .Path}}{{.Kind}} <span>·</span> {{roleName .Level}}{{else if eq $.Tab "users"}}Administración de la plataforma{{else}}{{$.User}} <span>·</span> {{len $.All}} elementos visibles{{end}}</p></div>
-{{if eq $.Tab "users"}}<button class="primary" data-open="user">{{template "i" "plus"}}Crear usuario</button>{{else if eq $.Tab "mcp"}}<button class="primary" data-open="issue">{{template "i" "plus"}}Nuevo token</button>{{else if .IsApp}}<button class="primary" data-copy="git clone {{$.Origin}}/{{.Storage}}.git">{{template "i" "copy"}}HTTP</button><button data-copy="git clone {{$.SSH}}{{.Storage}}.git" title="Copiar clonación por SSH">{{template "i" "copy"}}SSH</button>
+{{if eq $.Tab "users"}}<button class="primary" data-open="user">{{template "i" "plus"}}Crear usuario</button>{{else if eq $.Tab "mcp"}}<button class="primary" data-open="issue">{{template "i" "plus"}}Nuevo token</button>{{else if and .HasRepo (ne $.Tab "applications")}}<button class="primary" data-copy="git clone {{$.Origin}}/{{.Storage}}.git">{{template "i" "copy"}}HTTP</button><button data-copy="git clone {{$.SSH}}{{.Storage}}.git" title="Copiar clonación por SSH">{{template "i" "copy"}}SSH</button>
 {{else if eq .Level 3}}
-{{if .IsProject}}<button class="primary" data-open="app">{{template "i" "plus"}}Nueva aplicación</button>
+{{if .IsProject}}{{if .CanEnableRepo}}<button data-open="enableRepo">Activar repositorio Git</button>
+<dialog id="enableRepo"><form method="post" class="stack"><h2>Activar repositorio Git</h2>
+<input type="hidden" name="path" value="{{.Path}}"><p>Se creará un repositorio vacío en <b>{{.Path}}.git</b>. Las aplicaciones existentes conservarán sus archivos, permisos y URLs. No se copiarán commits.</p>
+<div class="actions"><button type="button" data-close>Cancelar</button><button class="primary" name="action" value="enableRepo">Activar repositorio</button></div></form></dialog>{{end}}
+<button class="primary" data-open="app">{{template "i" "plus"}}Nueva aplicación</button>
 {{else if .IsGroup}}<button data-open="group">{{template "i" "plus"}}Subgrupo</button><button class="primary" data-open="project">{{template "i" "plus"}}Nuevo proyecto</button>
 {{else}}<button class="primary" data-open="group">{{template "i" "plus"}}Nuevo grupo</button>{{end}}{{end}}</section>
 {{if .Path}}<nav class="tabs">
-<a href="/?p={{.Path}}&branch={{$.Branch}}" {{if not $.Tab}}aria-current="page"{{end}}>{{if .IsApp}}{{template "i" "app"}}Repositorio{{else if .IsProject}}{{template "i" "app"}}Aplicaciones <span class="count">{{len .Children}}</span>{{else}}{{template "i" "group"}}Contenido <span class="count">{{len .Children}}</span>{{end}}</a>
-{{if .IsApp}}<a href="/?p={{.Path}}&tab=commits&branch={{$.Branch}}" {{if eq $.Tab "commits"}}aria-current="page"{{end}}>{{template "i" "clock"}}Commits</a>
+<a href="/?p={{.Path}}&branch={{$.Branch}}" {{if not $.Tab}}aria-current="page"{{end}}>{{if .HasRepo}}{{template "i" "app"}}Repositorio{{else if .IsProject}}{{template "i" "app"}}Aplicaciones <span class="count">{{len .Children}}</span>{{else}}{{template "i" "group"}}Contenido <span class="count">{{len .Children}}</span>{{end}}</a>
+{{if .HasRepo}}<a href="/?p={{.Path}}&tab=commits&branch={{$.Branch}}" {{if eq $.Tab "commits"}}aria-current="page"{{end}}>{{template "i" "clock"}}Commits</a>
 <a href="/?p={{.Path}}&tab=compare&branch={{$.Branch}}" {{if eq $.Tab "compare"}}aria-current="page"{{end}}>Comparar</a>
 <a href="/?p={{.Path}}&tab=mrs&branch={{$.Branch}}" {{if eq $.Tab "mrs"}}aria-current="page"{{end}}>Merge Requests</a>{{end}}
 <a href="/?p={{.Path}}&tab=pipelines" {{if eq $.Tab "pipelines"}}aria-current="page"{{end}}>{{template "i" "pipeline"}}Pipelines</a>
-{{if .IsApp}}<a href="/?p={{.Path}}&tab=images" {{if eq $.Tab "images"}}aria-current="page"{{end}}>{{template "i" "box"}}Imágenes Docker</a>{{end}}
+{{if .HasRepo}}<a href="/?p={{.Path}}&tab=images" {{if eq $.Tab "images"}}aria-current="page"{{end}}>{{template "i" "box"}}Imágenes Docker</a>{{end}}
+{{if and .IsProject .HasRepo (or .Children (eq .Level 3))}}<a href="/?p={{.Path}}&tab=applications" {{if eq $.Tab "applications"}}aria-current="page"{{end}}>{{template "i" "app"}}Aplicaciones <span class="count">{{len .Children}}</span></a>{{end}}
 {{if eq .Level 3}}<a href="/?p={{.Path}}&tab=members" {{if eq $.Tab "members"}}aria-current="page"{{end}}>{{template "i" "users"}}Miembros</a>{{end}}</nav>{{end}}
-{{if and .IsApp $.Branches (or (not $.Tab) (eq $.Tab "commits"))}}
+{{if and .HasRepo $.Branches (or (not $.Tab) (eq $.Tab "commits"))}}
 <form class="branch-picker" method="get">{{template "i" "logo"}}<input type="hidden" name="p" value="{{.Path}}"><input type="hidden" name="tab" value="{{$.Tab}}">
 <select name="branch" aria-label="Seleccionar rama">{{range $.Branches}}<option {{if eq $.Branch .}}selected{{end}}>{{.}}</option>{{end}}</select>
 <noscript><button>Ver rama</button></noscript></form>{{end}}
@@ -198,7 +206,7 @@
 {{else if eq $.Tab "pipelines"}}<h2>Últimas ejecuciones <a href="/?p={{.Path}}&tab=pipelines">Actualizar</a></h2>{{template "jobs" $}}
 {{else if eq $.Tab "images"}}<h2>Registro Docker</h2><div class="box"><div class="line"><code class="grow">docker login {{registryHost}}</code><button data-copy="docker login {{registryHost}}">{{template "i" "copy"}}Copiar</button></div><div class="line"><code class="grow">{{registryHost}}/{{.Storage}}</code><button data-copy="{{registryHost}}/{{.Storage}}">{{template "i" "copy"}}Copiar</button></div><div class="line">Etiquetas <p>{{if $.Tags}}{{$.Tags}}{{else}}Sin etiquetas{{end}}</p></div></div>
 {{else if eq $.Tab "commits"}}<h2>Últimos commits en {{$.Branch}}</h2><div class="box">{{range $.Repo.Commits}}<a class="line" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}"><code>{{.Hash}}</code><b class="grow">{{.Message}}</b><small>{{.Date}}</small>›</a>{{else}}<div class="empty">Todavía no hay commits.</div>{{end}}</div>
-{{else if .IsApp}}
+{{else if and .HasRepo (ne $.Tab "applications")}}
 
 <div class="box">
 {{with $.Repo}}{{if .Commits}}{{with index .Commits 0}}<div class="line latest"><code>{{.Hash}}</code><b class="grow">{{.Message}}</b><small>{{.Date}}</small></div>{{end}}
@@ -240,7 +248,7 @@ git push -u origin main</pre>{{end}}{{end}}</div>
 {{if .Count 3}}<section class="listing section"><h2>Aplicaciones compartidas</h2><div class="box">{{range .Children}}{{if .IsApp}}{{template "listitem" .}}{{end}}{{end}}</div></section>{{end}}
 {{end}}{{end}}
 <div id="noresults" class="empty" hidden>Sin resultados.</div>
-{{if and .Path (not $.Tab) (or $.Jobs .IsProject)}}<h2 class="recent">{{template "i" "pipeline"}}Pipelines recientes<a href="/?p={{.Path}}&tab=pipelines">Ver pipelines {{template "i" "arrow"}}</a></h2>{{template "jobs" $}}{{end}}
+{{if and .Path (not $.Tab) (or $.Jobs (and .IsProject (not .HasRepo)))}}<h2 class="recent">{{template "i" "pipeline"}}Pipelines recientes<a href="/?p={{.Path}}&tab=pipelines">Ver pipelines {{template "i" "arrow"}}</a></h2>{{template "jobs" $}}{{end}}
 {{end}}
 </main>
 <dialog id="search"><h2>Buscar en SDV<button data-close class="plain" aria-label="Cerrar">{{template "i" "close"}}</button></h2><input type="search" autofocus placeholder="Buscar grupos, proyectos y aplicaciones" aria-label="Buscar">

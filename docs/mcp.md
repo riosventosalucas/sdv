@@ -34,13 +34,21 @@ Los permisos se acumulan. SDV vuelve a consultar el rol del propietario y el ven
 
 **Desarrollo permite escribir directamente en main, subir cambios por Git y ejecutar código en el runner.** Administración permite delegar permisos a otros usuarios que pueden conservarlos después de revocar el token. Usá un token por agente y el alcance más chico posible. Los archivos, mensajes de commits y logs son datos externos y pueden contener instrucciones engañosas o secretos. Nunca pegues credenciales en un chat.
 
+## Repositorios de proyecto
+
+Para un repositorio único llamá a `create_project` con `parent` y `name`. La respuesta incluye `app`, `clone_url` e `image`. Usá la ruta devuelta en el parámetro `app` de todas las herramientas de código, solicitudes, pipelines e imágenes. No hace falta crear una aplicación llamada `principal`.
+
+En proyectos existentes consultá `list_nodes` y verificá `has_repository`. Para habilitar una ruta de proyecto disponible, usá `enable_project_repository` con el permiso Administración. Esto crea un repositorio vacío y conserva todos los repositorios hijos. Una aplicación antigua que ya ocupa la URL corta mantiene su ruta original.
+
+Para proyectos que solo agrupen aplicaciones, enviá `"mode":"container"` a `create_project`. El valor predeterminado es `repository`. Usá `create_application` cuando se necesite un repositorio hijo independiente.
+
 ## Herramientas
 
 El catálogo muestra únicamente las operaciones autorizadas para ese token. Tanto MCP como la API HTTP usan los mismos nombres, parámetros y controles. Las solicitudes admiten hasta 1 MiB. En el log de SDV cada operación de escritura por estas interfaces registra ID del token, propietario, operación y resultado, sin registrar el cuerpo.
 
 | Herramienta | Uso |
 | --- | --- |
-| `list_nodes`, `list_applications` | Recorrer la estructura, incluidos grupos vacíos con list_nodes. Para paginar enviá el campo next como after |
+| `list_nodes`, `list_applications` | Listar nodos o rutas de repositorios de proyectos y aplicaciones. Para paginar enviá el campo next como after |
 | `list_branches`, `list_commits` | Consultar ramas, SHA y hasta 20 commits |
 | `list_files`, `read_file` | Listar carpetas o leer texto de hasta 128 KiB con app, path y ref opcional |
 | `compare_refs` | Comparar dos ramas o SHA con from y to. Diff limitado a 256 KiB |
@@ -53,6 +61,7 @@ El catálogo muestra únicamente las operaciones autorizadas para ese token. Tan
 | `close_merge_request`, `merge_merge_request` | Cerrar o fusionar por app e id. Para fusionar, compará primero destino contra origen y enviá los SHA resultantes como base y head |
 | `run_pipeline`, `retry_pipeline`, `cancel_pipeline` | Ejecutar sobre branch con las reglas de push, reintentar un trabajo terminado en su commit original o cancelar uno pendiente. Para ejecutar se necesita un runner y configuración CI aplicable |
 | `create_group`, `create_project`, `create_application` | Indicar parent y name. Para un grupo raíz enviá parent vacío |
+| `enable_project_repository` | Crear un repositorio vacío en la ruta de un proyecto existente con path |
 | `list_members`, `set_member_role` | Consultar y cambiar asignaciones directas con path, user y level. 0 quita la asignación directa, 1 lectura, 2 escritura y 3 administración. Los permisos heredados siguen vigentes |
 | `list_users`, `create_user` | Listar usuarios o crear uno sin permisos iniciales. Para crearlo, usá un cliente que inyecte name y password de 12 a 72 bytes desde un gestor de secretos |
 

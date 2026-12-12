@@ -4,7 +4,11 @@
 
 ## Grupos, proyectos y aplicaciones
 
-Creá grupos desde Inicio. Entrá a un grupo para crear un subgrupo o proyecto. Desde un proyecto creá las aplicaciones. Cada aplicación tiene un repositorio independiente, su pipeline y sus etiquetas Docker. Los permisos se heredan desde los grupos y proyectos hacia las aplicaciones.
+Creá grupos desde Inicio. Entrá a un grupo para crear un subgrupo o proyecto. En **Nuevo proyecto** se selecciona **Con repositorio Git propio** por defecto. Por ejemplo, el proyecto `empresa/desarrollo/portal` se clona como `empresa/desarrollo/portal.git`. Ya podés subir código ahí.
+
+Si el proyecto debe reunir varios repositorios separados, podés elegir **Solo agrupar aplicaciones**. En ambos tipos de proyecto podés crear aplicaciones desde la pestaña **Aplicaciones**. Cada una tiene su propio repositorio, pipelines e imágenes Docker.
+
+Para darle un repositorio propio a un proyecto que solo agrupa aplicaciones, abrilo con permisos de administración y confirmá **Activar repositorio Git**. La nueva ruta apunta a un repositorio vacío. Si ya tenías una aplicación llamada `principal`, su historial, permisos e imágenes quedan en su ubicación anterior. Si una aplicación antigua ya ocupa la ruta Git corta, SDV conserva esa ruta y evita crear un repositorio encima. Los permisos se heredan desde los grupos y proyectos hacia las aplicaciones.
 
 Los nombres aceptan minúsculas ASCII, números y guiones, hasta 48 caracteres por nombre y 512 por ruta. La raíz v2 está reservada. Desde Miembros podés otorgar lectura, escritura o administración. Se aplica el máximo entre permisos directos y heredados. Quitar un rol directo no revoca el heredado.
 
@@ -29,7 +33,7 @@ Para limitar el acceso a un grupo, proyecto o aplicación, usá **Miembros** den
 
 ## Interfaz
 
-La barra lateral permite navegar por tipo o por árbol. Usá Ctrl K (⌘ K en Mac) para buscar por ruta. Cada proyecto muestra la última ejecución por aplicación y las diez más recientes del conjunto. En Miembros se gestionan los accesos directos y se ven los heredados. El menú de cuenta permite cambiar la contraseña.
+La barra lateral permite navegar por tipo o por árbol. Usá Ctrl K (⌘ K en Mac) para buscar por ruta. La pestaña Aplicaciones muestra la última ejecución de cada aplicación. Los proyectos con repositorio propio muestran sus propias ejecuciones en Pipelines. En Miembros se gestionan los accesos directos y se ven los heredados. El menú de cuenta permite cambiar la contraseña.
 
 La vista de repositorio muestra la rama seleccionada, los últimos 20 commits y archivos de texto de hasta 128 KiB. El navegador no modifica el código. La aplicación sirve los estilos y scripts desde el binario de Go. Al modificar ui.css, ui.js o ui.html, reconstruí la imagen con `docker compose up -d --build app`.
 
@@ -47,13 +51,13 @@ En el menú de cuenta, abrí Claves SSH y pegá tu clave pública OpenSSH (.pub)
 git clone ssh://git@localhost:2223/empresa/desarrollo/tienda/web.git
 ```
 
-El usuario SSH es git. Cada clave identifica a una cuenta y se verifican permisos de lectura sobre la aplicación. Se admiten clone y fetch. Para subir cambios configurá HTTP(S) como URL de escritura. En Swarm el puerto 2223 usa TCP directo, separado de HTTPS. Habilitalo únicamente desde las redes autorizadas y asegurá que el dominio resuelva al clúster. Conservá /repos/.sdv_host_key en el respaldo privado del volumen. Al eliminar una clave se revocan las conexiones nuevas.
+El usuario SSH es git. Cada clave identifica a una cuenta y se verifican permisos de lectura sobre el repositorio. Se admiten clone y fetch. Para subir cambios configurá HTTP(S) como URL de escritura. En Swarm el puerto 2223 usa TCP directo, separado de HTTPS. Habilitalo únicamente desde las redes autorizadas y asegurá que el dominio resuelva al clúster. Conservá /repos/.sdv_host_key en el respaldo privado del volumen. Al eliminar una clave se revocan las conexiones nuevas.
 
 ## Registro de imágenes
 
 Para el registro incluido activá el perfil `images`. Si configuraste [un dominio propio](despliegue.md#registro-de-imágenes-con-dominio-propio), reemplazá `localhost:3080` por la dirección que aparece en **Imágenes Docker**. Para el ejemplo necesitás una imagen local llamada `mi-imagen:local` y acceso de escritura sobre la aplicación.
 
-El registro admite una imagen con múltiples etiquetas por ruta de aplicación. Para publicar desde tu equipo usá tu usuario y contraseña de SDV.
+El registro admite una imagen con múltiples etiquetas por ruta de repositorio. Para publicar desde tu equipo usá tu usuario y contraseña de SDV.
 
 ```sh
 docker login localhost:3080 -u admin

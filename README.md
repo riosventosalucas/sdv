@@ -20,7 +20,7 @@ cat .secrets/admin_password
 1. Abrí [http://localhost:3080](http://localhost:3080) e ingresá con el usuario **admin** y la contraseña generada.
 2. Cambiá la contraseña desde el menú de cuenta. El archivo conserva únicamente la contraseña inicial.
 3. Para sumar [administradores globales](docs/uso.md#administradores-globales), entrá en **Usuarios** y elegí **Hacer administrador**.
-4. Creá un grupo, un proyecto y una aplicación. Copiá la URL de clonación desde la aplicación.
+4. Creá un grupo y un proyecto. Copiá la URL de clonación directamente desde el proyecto.
 
 El primer inicio construye la imagen, genera los secretos y levanta MySQL 8.4 localmente. También podés [usar MySQL externo](docs/despliegue.md#mysql-externo) desde el primer arranque.
 
@@ -58,18 +58,20 @@ Enviá `/v2/` del dominio de imágenes a **SDV** para que compruebe los permisos
 ```text
 empresa/                  Grupo
 └── desarrollo/           Subgrupo
-    └── tienda/           Proyecto
+    ├── portal            Proyecto con repositorio Git propio
+    └── tienda/           Proyecto que agrupa aplicaciones
         ├── api           Aplicación con repositorio Git
         └── web           Aplicación con repositorio Git
 ```
 
-La **aplicación** es la unidad que se clona. Cada aplicación tiene sus propias ramas, solicitudes de fusión, pipelines e imágenes. Los permisos de lectura, escritura y administración se heredan desde los niveles superiores.
-
-Si creaste el árbol del ejemplo, podés clonar la aplicación web desde tu terminal.
+Cada **proyecto** nuevo tiene un repositorio Git propio por defecto. Si tenés varios repositorios relacionados, podés agregar **aplicaciones** independientes o elegir **Solo agrupar aplicaciones** al crear el proyecto. Cada repositorio tiene su propio historial, solicitudes de fusión, pipelines e imágenes. Los permisos se heredan desde los niveles superiores.
 
 ```sh
+git clone http://localhost:3080/empresa/desarrollo/portal.git
 git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
 ```
+
+Para un proyecto existente sin repositorio propio usá **Activar repositorio Git** o la herramienta MCP `enable_project_repository`. Se crea un repositorio vacío y se mantienen las aplicaciones existentes.
 
 ## Funcionalidades
 
@@ -78,7 +80,7 @@ git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
 | Repositorios | Ramas, historial, archivos con resaltado de sintaxis y README en Markdown |
 | Revisión | Diferencias entre ramas o commits, Merge Requests y detección de conflictos |
 | CI/CD | Ejecución en contenedores de trabajos definidos en `.gitlab-ci.yml` o `.sdv.sh` |
-| Imágenes | Registro Docker con autenticación, etiquetas y permisos por aplicación |
+| Imágenes | Registro Docker con autenticación, etiquetas y permisos por repositorio |
 | Agentes MCP | API HTTP y MCP con acceso gradual a Git, Merge Requests, CI, imágenes, estructura y usuarios |
 | Despliegue | Docker Compose local y stack para Docker Swarm con MySQL externo |
 

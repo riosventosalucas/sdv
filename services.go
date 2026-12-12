@@ -49,7 +49,7 @@ func authorize(w http.ResponseWriter, r *http.Request, path string, write bool) 
 		return true
 	}
 	var appPath string
-	if db.QueryRow("SELECT path FROM nodes WHERE storage=? AND kind=?", path, App).Scan(&appPath) != nil {
+	if db.QueryRow("SELECT path FROM nodes WHERE storage=?", path).Scan(&appPath) != nil {
 		http.NotFound(w, r)
 		return false
 	}

@@ -120,7 +120,7 @@ func serveSSH(c net.Conn, config *ssh.ServerConfig) {
 			}
 			m := cloneCommand.FindStringSubmatch(args.Command)
 			var path string
-			if m == nil || db.QueryRow("SELECT path FROM nodes WHERE storage=? AND kind=?", m[1], App).Scan(&path) != nil || role(conn.Permissions.Extensions["owner"], path) < 1 {
+			if m == nil || db.QueryRow("SELECT path FROM nodes WHERE storage=?", m[1]).Scan(&path) != nil || role(conn.Permissions.Extensions["owner"], path) < 1 {
 				request.Reply(false, nil)
 				return
 			}
