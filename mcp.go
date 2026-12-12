@@ -19,6 +19,7 @@ import (
 )
 
 type Agent struct {
+	Global                       bool
 	ID                           int
 	Owner, Label, Scope, Expires string
 	Access                       int
@@ -28,7 +29,7 @@ type agentContext struct{}
 var denied = errors.New("Aplicación no disponible para este token.")
 
 func (a Agent) allows(path string) bool {
-	return (a.Scope == "*" && a.Owner == "admin") || a.Scope != "" && (path == a.Scope || strings.HasPrefix(path, a.Scope+"/"))
+	return (a.Scope == "*" && a.Global) || a.Scope != "" && (path == a.Scope || strings.HasPrefix(path, a.Scope+"/"))
 }
 func (a Agent) app(path string) (string, error) {
 	var storage string
@@ -65,23 +66,30 @@ func (p *Page) tokenAction(r *http.Request) string {
 	if e != nil || days < 1 || days > 90 || len(label) < 1 || len(label) > 80 || scope == "" {
 		return "Revisá el nombre, el alcance y el vencimiento."
 	}
-	var canonical string
-	if scope == "*" {
-		if p.User != "admin" {
-			return "Solo admin puede emitir tokens globales."
-		}
-	} else if db.QueryRow("SELECT path FROM nodes WHERE path=?", scope).Scan(&canonical) != nil || canonical != scope {
-		return "Alcance inválido."
-	}
-	level := role(p.User, scope)
-	if level < 1 || access > maxAccess(level) {
-		return "No tenés permisos suficientes en ese alcance."
-	}
 	token := "sdv_mcp_" + rand.Text() + rand.Text()
 	digest := sha256.Sum256([]byte(token))
-	_, e = db.Exec("INSERT INTO mcp_tokens(owner,label,scope,propose,digest,expires) VALUES(?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? DAY)", p.User, label, scope, access, digest[:], days)
-	if e != nil {
-		return "No se pudo emitir el token."
+	const insert = "INSERT INTO mcp_tokens(owner,label,scope,propose,digest,expires) "
+	if scope == "*" {
+		// Serializar la emisión con la revocación del rol de administrador.
+		result, err := db.Exec(insert+"SELECT name,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? DAY FROM platform_admins WHERE name=? FOR SHARE", label, scope, access, digest[:], days, p.User)
+		if err != nil {
+			return "No se pudo emitir el token."
+		}
+		if count, _ := result.RowsAffected(); count != 1 {
+			return "Solo los administradores globales pueden emitir estos tokens."
+		}
+	} else {
+		var canonical string
+		if db.QueryRow("SELECT path FROM nodes WHERE path=?", scope).Scan(&canonical) != nil || canonical != scope {
+			return "Alcance inválido."
+		}
+		level := role(p.User, scope)
+		if level < 1 || access > maxAccess(level) {
+			return "No tenés permisos suficientes en ese alcance."
+		}
+		if _, err := db.Exec(insert+"VALUES(?,?,?,?,?,UTC_TIMESTAMP()+INTERVAL ? DAY)", p.User, label, scope, access, digest[:], days); err != nil {
+			return "No se pudo emitir el token."
+		}
 	}
 	p.NewToken = token
 	return ""
@@ -133,13 +141,14 @@ func maxAccess(level int) int {
 func authenticateAgent(ctx context.Context, token string) (Agent, bool) {
 	var a Agent
 	hash := sha256.Sum256([]byte(token))
-	if !strings.HasPrefix(token, "sdv_mcp_") || db.QueryRowContext(ctx, "SELECT id,owner,scope,propose FROM mcp_tokens WHERE digest=? AND expires>UTC_TIMESTAMP()", hash[:]).Scan(&a.ID, &a.Owner, &a.Scope, &a.Access) != nil || a.Access < 0 || a.Access > adminAccess || (a.Scope == "*" && a.Owner != "admin") {
+	if !strings.HasPrefix(token, "sdv_mcp_") || db.QueryRowContext(ctx, "SELECT id,owner,scope,propose FROM mcp_tokens WHERE digest=? AND expires>UTC_TIMESTAMP()", hash[:]).Scan(&a.ID, &a.Owner, &a.Scope, &a.Access) != nil || a.Access < 0 || a.Access > adminAccess {
 		return Agent{}, false
 	}
 	level := role(a.Owner, a.Scope)
 	if level < 1 {
 		return Agent{}, false
 	}
+	a.Global = a.Scope == "*" && level == 3
 	a.Access = min(a.Access, maxAccess(level))
 	if a.Access == adminAccess && a.Scope == "*" {
 		a.Access = globalAccess

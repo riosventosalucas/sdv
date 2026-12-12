@@ -83,6 +83,7 @@ assert "commit_files" in request(limited, "/api/v1/tools")
 for scope, level in [("*", 0), (project, 3), (group, 0)]:
     page = form("/?tab=mcp", action="newMCP", label=group, scope=scope, access=level, days=1)
     assert 'id="issued-token"' not in page
+user_web = web
 web = admin_web
 call(admin, "set_member_role", path=project, user=user, level=1)
 assert "commit_files" not in request(limited, "/api/v1/tools")
@@ -90,6 +91,33 @@ assert call(admin, "list_members", path=project)["members"][0]["user"] == user
 call(admin, "set_member_role", path=project, user=user, level=0)
 assert not call(admin, "list_members", path=project)["members"]
 request(limited, "/api/v1/tools", status=401)
+# Un administrador de proyecto no puede otorgar acceso global.
+call(admin, "set_member_role", path=project, user=user, level=3)
+web = user_web
+assert "Necesitás ser administrador global" in form("/", action="promote", name="other")
+assert 'href="/?tab=users"' not in web.open(base + "/").read().decode()
+web = admin_web
+page = form("/?tab=users", action="promote", name=user)
+assert f'data-account="{user}" data-action="demote"' in page
+web = user_web
+page = web.open(base + "/?tab=users").read().decode()
+assert 'data-account="admin"' not in page and "Cuenta protegida" in page
+assert "No podés cambiar" in form("/?tab=users", action="demote", name="admin")
+assert "No podés cambiar" in form("/?tab=users", action="demote", name=user)
+global_token = issue("*", 3)
+assert user in call(global_token, "list_users")["users"]
+call(global_token, "create_user", name="new-" + group, password=secrets.token_hex(16))
+call(global_token, "create_group", parent="", name="root-" + group)
+assert group in web.open(base + "/?p=" + group).read().decode()
+web = admin_web
+page = form("/?tab=users", action="demote", name=user)
+assert f'data-account="{user}" data-action="promote"' in page
+request(global_token, "/api/v1/tools", status=401)
+assert 'href="/?tab=users"' not in user_web.open(base + "/").read().decode()
+assert project in user_web.open(base + "/?p=" + project).read().decode()
+form("/?tab=users", action="promote", name=user)
+request(global_token, "/api/v1/tools", status=401)
+form("/?tab=users", action="demote", name=user)
 dev = issue(app, 2)
 reader = issue(app, 0)
 proposal = issue(app, 1)

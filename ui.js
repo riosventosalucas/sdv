@@ -32,7 +32,17 @@ if (main) {
   all('[data-open]').forEach(el => el.onclick = () => {
     hideNav();
     account.open = false;
-    document.getElementById(el.dataset.open).showModal();
+    const dialog = document.getElementById(el.dataset.open);
+    if (dialog.id === 'global-role') {
+      const { account, action } = el.dataset;
+      dialog.querySelector('[name=name]').value = account;
+      dialog.querySelector('[name=action]').value = action;
+      dialog.querySelector('[data-target-user]').textContent = account;
+      dialog.querySelector('[data-promote]').hidden = action !== 'promote';
+      dialog.querySelector('[data-demote]').hidden = action !== 'demote';
+      dialog.querySelector('[type=submit]').textContent = el.textContent;
+    }
+    dialog.showModal();
   });
   all('[data-close]').forEach(el => el.onclick = () => el.closest('dialog').close());
   let timer;

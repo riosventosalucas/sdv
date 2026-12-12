@@ -90,6 +90,7 @@ func initDB() {
 		"CREATE TABLE IF NOT EXISTS merge_requests (id bigint AUTO_INCREMENT PRIMARY KEY,path varchar(512),src varchar(512) CHARACTER SET utf8mb4,dst varchar(512) CHARACTER SET utf8mb4,title varchar(200) CHARACTER SET utf8mb4,author varchar(48),state varchar(16),base char(40),head char(40),INDEX(path,id))",
 		"CREATE TABLE IF NOT EXISTS ci_plans (job bigint PRIMARY KEY,branch varchar(512) CHARACTER SET utf8mb4,plan mediumblob)",
 		"CREATE TABLE IF NOT EXISTS users (name varchar(48) PRIMARY KEY, hash binary(60) NOT NULL)",
+		"CREATE TABLE IF NOT EXISTS platform_admins (name varchar(48) PRIMARY KEY, FOREIGN KEY(name) REFERENCES users(name) ON DELETE CASCADE)",
 		"CREATE TABLE IF NOT EXISTS nodes (path varchar(512) PRIMARY KEY, kind TINYINT NOT NULL, storage VARCHAR(512) UNIQUE)",
 		"CREATE TABLE IF NOT EXISTS grants_sdv (path varchar(512), name varchar(48), level tinyint NOT NULL, PRIMARY KEY(path,name), FOREIGN KEY(path) REFERENCES nodes(path), FOREIGN KEY(name) REFERENCES users(name))",
 		"CREATE TABLE IF NOT EXISTS sessions (id char(52) PRIMARY KEY, name varchar(48), expires datetime)",
@@ -104,6 +105,8 @@ func initDB() {
 	if n == 0 {
 		check(addUser("admin", secret("admin_password")))
 	}
+	_, err = db.Exec("INSERT IGNORE INTO platform_admins(name) VALUES('admin')")
+	check(err)
 }
 func addUser(name, pw string) error {
 	if !slug.MatchString(name) || len(pw) < 12 {
@@ -121,11 +124,12 @@ func login(name, pw string) bool {
 	return db.QueryRow("SELECT hash FROM users WHERE name=?", name).Scan(&h) == nil && bcrypt.CompareHashAndPassword(h, []byte(pw)) == nil
 }
 func role(user, path string) int {
-	if user == "admin" {
-		return 3
-	}
 	var n int
-	db.QueryRow("SELECT COALESCE(MAX(level),0) FROM grants_sdv WHERE name=? AND (path=? OR LOCATE(CONCAT(path,'/'),?)=1)", user, path, path).Scan(&n)
+	if path == "" || path == "*" {
+		db.QueryRow("SELECT 3 FROM platform_admins WHERE name=?", user).Scan(&n)
+	} else {
+		db.QueryRow("SELECT IF(EXISTS(SELECT 1 FROM platform_admins WHERE name=?),3,COALESCE(MAX(level),0)) FROM grants_sdv WHERE name=? AND (path=? OR LOCATE(CONCAT(path,'/'),?)=1)", user, user, path, path).Scan(&n)
+	}
 	return n
 }
 func repo(path string) string                { return "/repos/" + path + ".git" }
@@ -148,6 +152,8 @@ type Grant struct {
 	Level      int
 }
 type Page struct {
+	Admin    bool
+	Accounts []Account
 	NewToken string
 	Agents   []Agent
 	Review
@@ -184,12 +190,14 @@ func change(r *http.Request, user string) string {
 			return "No se pudo guardar."
 		}
 		db.Exec("DELETE FROM sessions WHERE name=?", user)
+	case "promote", "demote":
+		return changeAdmin(user, name, f("action"))
 	case "user":
-		if user != "admin" || addUser(name, f("password")) != nil {
+		if !platformAdmin(user) || addUser(name, f("password")) != nil {
 			return "Revisá el usuario y la contraseña (12 a 72 bytes)."
 		}
 	case "grant":
-		if role(user, path) < 3 || name == "admin" {
+		if role(user, path) < 3 || !slug.MatchString(name) || name == "admin" {
 			return "Permisos insuficientes."
 		}
 		switch level := f("level"); level {
@@ -306,7 +314,8 @@ func ui(w http.ResponseWriter, r *http.Request) {
 	if p.User != "" {
 		path := r.URL.Query().Get("p")
 		p.Root = &Node{Level: role(p.User, "")}
-		rows, e := db.Query("SELECT n.path,n.kind,COALESCE(n.storage,''),IF(?='admin',3,COALESCE(MAX(g.level),0)) AS access_level FROM nodes n LEFT JOIN grants_sdv g ON g.name=? AND (g.path=n.path OR LOCATE(CONCAT(g.path,'/'),n.path)=1) GROUP BY n.path,n.kind,n.storage HAVING access_level>0 ORDER BY n.path", p.User, p.User)
+		p.Admin = p.Root.Level == 3
+		rows, e := db.Query("SELECT n.path,n.kind,COALESCE(n.storage,''),IF(?,3,COALESCE(MAX(g.level),0)) AS access_level FROM nodes n LEFT JOIN grants_sdv g ON g.name=? AND (g.path=n.path OR LOCATE(CONCAT(g.path,'/'),n.path)=1) GROUP BY n.path,n.kind,n.storage HAVING access_level>0 ORDER BY n.path", p.Admin, p.User)
 		if e != nil {
 			http.Error(w, "MySQL", 503)
 			return
@@ -331,6 +340,15 @@ func ui(w http.ResponseWriter, r *http.Request) {
 		p.loadKeys()
 		p.Tab = r.URL.Query().Get("tab")
 		switch p.Tab {
+		case "users":
+			if path != "" || !p.Admin {
+				http.NotFound(w, r)
+				return
+			}
+			if e := p.loadAccounts(); e != nil {
+				http.Error(w, "MySQL", 500)
+				return
+			}
 		case "pipelines":
 			if path == "" {
 				p.Tab = ""

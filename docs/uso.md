@@ -6,7 +6,7 @@
 
 Creá grupos desde Inicio. Entrá a un grupo para crear un subgrupo o proyecto. Desde un proyecto creá las aplicaciones. Cada aplicación tiene un repositorio independiente, su pipeline y sus etiquetas Docker. Los permisos se heredan desde los grupos y proyectos hacia las aplicaciones.
 
-Los nombres aceptan minúsculas ASCII, números y guiones, hasta 48 caracteres por nombre y 512 por ruta. La raíz v2 está reservada. El administrador global crea usuarios. Desde Miembros podés otorgar lectura, escritura o administración. Se aplica el máximo entre permisos directos y heredados. Quitar un rol directo no revoca el heredado.
+Los nombres aceptan minúsculas ASCII, números y guiones, hasta 48 caracteres por nombre y 512 por ruta. La raíz v2 está reservada. Desde Miembros podés otorgar lectura, escritura o administración. Se aplica el máximo entre permisos directos y heredados. Quitar un rol directo no revoca el heredado.
 
 ```sh
 git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
@@ -18,6 +18,14 @@ git push origin main
 ```
 
 El ejemplo asume que ya creaste la aplicación y habilitaste el perfil `ci`. Si el repositorio está vacío, asegurate de que el primer commit quede en la rama `main`.
+
+## Administradores globales
+
+Desde **Usuarios** en la barra lateral, un administrador global puede crear cuentas y elegir **Hacer administrador** junto al nombre de otro usuario. Confirmá el cambio en el diálogo. El nuevo administrador puede gestionar cuentas y accesos, crear grupos raíz, administrar todos los repositorios actuales y futuros y emitir tokens para toda la plataforma.
+
+Para limitar el acceso a un grupo, proyecto o aplicación, usá **Miembros** dentro de ese espacio. Ese permiso de administración solo se extiende a sus descendientes.
+
+**Quitar administración** retira el rol global y revoca los tokens de alcance global. Los permisos directos y heredados se conservan. Los cambios se aplican a partir de la siguiente solicitud. Los tokens revocados siguen sin funcionar aunque se restituya el rol. La cuenta inicial `admin` está protegida y nadie puede cambiar su propio rol global. La asignación de este rol se realiza desde la web.
 
 ## Interfaz
 

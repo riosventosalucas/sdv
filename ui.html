@@ -1,3 +1,20 @@
+{{define "accounts"}}
+<h2>Cuentas <span class="count">{{len .Accounts}}</span></h2>
+<p>Los administradores globales tienen acceso a todos los grupos, proyectos y aplicaciones. Para asignar permisos en un solo lugar, usá Miembros.</p>
+<div class="box accounts">{{range .Accounts}}
+<div class="line"><span class="avatar">{{initial .Name}}</span>
+<div class="grow"><b>{{.Name}}{{if eq .Name $.User}} (vos){{end}}</b>
+<small>{{if .Admin}}Administrador global{{else}}Usuario{{end}}{{if eq .Name "admin"}} · Cuenta protegida{{end}}</small></div>
+{{if and (ne .Name "admin") (ne .Name $.User)}}
+<button data-open="global-role" data-account="{{.Name}}" data-action="{{if .Admin}}demote{{else}}promote{{end}}">{{if .Admin}}Quitar administración{{else}}Hacer administrador{{end}}</button>
+{{end}}</div>{{end}}</div>
+<dialog id="global-role"><form class="stack" method="post">
+<h2>Cambiar rol global<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
+<input type="hidden" name="name"><input type="hidden" name="action">
+<p><b data-target-user></b> <span data-promote>tendrá acceso total a la plataforma y podrá gestionar usuarios, permisos y tokens globales.</span><span data-demote>perderá la administración global y sus tokens globales se revocarán. Conservará sus permisos directos y heredados.</span></p>
+<div class="actions"><button type="button" data-close>Cancelar</button><button type="submit" class="primary"></button></div>
+</form></dialog>
+{{end}}
 {{define "mcp"}}
 {{if .NewToken}}<section class="box issued">
 <b>Guardá el token ahora</b>
@@ -20,7 +37,7 @@
 <dialog id="issue"><form method="post" class="stack">
 <h2>Nuevo token MCP<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <label>Nombre del agente<input required name="label" maxlength="80" placeholder="Ej. Revisor de código" autofocus></label>
-<label>Alcance<select required name="scope"><option value="">Seleccioná una aplicación, proyecto o grupo</option>{{if eq .User "admin"}}<option value="*">Toda la plataforma</option>{{end}}{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
+<label>Alcance<select required name="scope"><option value="">Seleccioná una aplicación, proyecto o grupo</option>{{if .Admin}}<option value="*">Toda la plataforma</option>{{end}}{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
 <small>Incluye todos los descendientes, también los futuros. El agente podrá leer código, diffs y logs de pipelines. Los logs pueden contener secretos.</small>
 <label>Vencimiento<select name="days"><option value="1">1 día</option><option value="7" selected>7 días</option><option value="30">30 días</option><option value="90">90 días</option></select></label>
 <label>Permisos<select name="access">
@@ -125,7 +142,7 @@
 <a class="brand" href="/">{{template "i" "logo"}}SDV</a>
 {{if .User}}<button class="finder" aria-label="Buscar en el espacio de trabajo" data-open="search">{{template "i" "search"}}<span>Buscar en el espacio de trabajo</span><kbd>Ctrl K</kbd></button>
 <details class="user"><summary><span class="avatar">{{initial .User}}</span><b>{{.User}}</b>{{template "i" "down"}}</summary>
-<div class="dropdown"><b>{{.User}}</b><a href="/?tab=keys">Claves SSH</a><a href="/?tab=mcp">Agentes MCP</a><button data-open="password">Cambiar contraseña</button>{{if eq .User "admin"}}<button data-open="user">Crear usuario</button>{{end}}<form method="post"><button name="action" value="logout">Cerrar sesión</button></form></div></details>{{end}}</header>
+<div class="dropdown"><b>{{.User}}</b><a href="/?tab=keys">Claves SSH</a><a href="/?tab=mcp">Agentes MCP</a><button data-open="password">Cambiar contraseña</button>{{if .Admin}}<a href="/?tab=users">Usuarios</a><button data-open="user">Crear usuario</button>{{end}}<form method="post"><button name="action" value="logout">Cerrar sesión</button></form></div></details>{{end}}</header>
 {{if not .User}}
 <main class="login"><h1>Iniciar sesión</h1><p>Accedé a tu espacio de trabajo en SDV.</p>
 {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
@@ -141,7 +158,7 @@
 <a href="/?tab=apps" {{if eq .Tab "apps"}}aria-current="page"{{end}}>{{template "i" "app"}}Aplicaciones</a></nav>
 <nav class="tree"><strong>Explorador <button class="plain" id="collapse" title="Contraer o expandir árbol" aria-label="Contraer o expandir árbol">{{template "i" "down"}}</button></strong>
 {{template "tree" .Root}}</nav>
-{{if eq .User "admin"}}<button class="plain bottom" data-open="user">{{template "i" "users"}}Crear usuario</button>{{end}}</aside>
+{{if .Admin}}<a class="bottom" href="/?tab=users" {{if eq .Tab "users"}}aria-current="page"{{end}}>{{template "i" "users"}}Usuarios</a>{{end}}</aside>
 <main class="workspace" data-path="{{.Current.Path}}">
 <div class="crumb"><a href="/">Inicio</a>{{range .Crumbs}}{{template "i" "right"}}<a href="/?p={{.Path}}">{{.Name}}</a>{{end}}{{if .Current.Path}}{{template "i" "right"}}<b>{{.Current.Name}}</b>{{end}}</div>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
@@ -149,10 +166,10 @@
 <section class="heading">
 <div class="tile hero {{template "kind" .}}">{{template "symbol" .}}</div>
 <div class="grow">
-<div class="title"><h1>{{if .Path}}{{.Name}}{{else if eq $.Tab "mcp"}}Agentes MCP{{else if eq $.Tab "groups"}}Grupos{{else if eq $.Tab "apps"}}Aplicaciones{{else if eq $.Tab "projects"}}Proyectos{{else}}Espacio de trabajo{{end}}</h1>
+<div class="title"><h1>{{if .Path}}{{.Name}}{{else if eq $.Tab "users"}}Usuarios{{else if eq $.Tab "mcp"}}Agentes MCP{{else if eq $.Tab "groups"}}Grupos{{else if eq $.Tab "apps"}}Aplicaciones{{else if eq $.Tab "projects"}}Proyectos{{else}}Espacio de trabajo{{end}}</h1>
 {{if .Path}}<span class="private">{{template "i" "lock"}}Privado</span>{{end}}</div>
-<p>{{if .Path}}{{.Kind}} <span>·</span> {{roleName .Level}}{{else}}{{$.User}} <span>·</span> {{len $.All}} elementos visibles{{end}}</p></div>
-{{if eq $.Tab "mcp"}}<button class="primary" data-open="issue">{{template "i" "plus"}}Nuevo token</button>{{else if .IsApp}}<button class="primary" data-copy="git clone {{$.Origin}}/{{.Storage}}.git">{{template "i" "copy"}}HTTP</button><button data-copy="git clone {{$.SSH}}{{.Storage}}.git" title="Copiar clonación por SSH">{{template "i" "copy"}}SSH</button>
+<p>{{if .Path}}{{.Kind}} <span>·</span> {{roleName .Level}}{{else if eq $.Tab "users"}}Administración de la plataforma{{else}}{{$.User}} <span>·</span> {{len $.All}} elementos visibles{{end}}</p></div>
+{{if eq $.Tab "users"}}<button class="primary" data-open="user">{{template "i" "plus"}}Crear usuario</button>{{else if eq $.Tab "mcp"}}<button class="primary" data-open="issue">{{template "i" "plus"}}Nuevo token</button>{{else if .IsApp}}<button class="primary" data-copy="git clone {{$.Origin}}/{{.Storage}}.git">{{template "i" "copy"}}HTTP</button><button data-copy="git clone {{$.SSH}}{{.Storage}}.git" title="Copiar clonación por SSH">{{template "i" "copy"}}SSH</button>
 {{else if eq .Level 3}}
 {{if .IsProject}}<button class="primary" data-open="app">{{template "i" "plus"}}Nueva aplicación</button>
 {{else if .IsGroup}}<button data-open="group">{{template "i" "plus"}}Subgrupo</button><button class="primary" data-open="project">{{template "i" "plus"}}Nuevo proyecto</button>
@@ -169,12 +186,12 @@
 <form class="branch-picker" method="get">{{template "i" "logo"}}<input type="hidden" name="p" value="{{.Path}}"><input type="hidden" name="tab" value="{{$.Tab}}">
 <select name="branch" aria-label="Seleccionar rama">{{range $.Branches}}<option {{if eq $.Branch .}}selected{{end}}>{{.}}</option>{{end}}</select>
 <noscript><button>Ver rama</button></noscript></form>{{end}}
-{{if eq $.Tab "mcp"}}{{template "mcp" $}}{{else if eq $.Tab "keys"}}{{template "keys" $}}
+{{if eq $.Tab "users"}}{{template "accounts" $}}{{else if eq $.Tab "mcp"}}{{template "mcp" $}}{{else if eq $.Tab "keys"}}{{template "keys" $}}
 {{else if eq $.Tab "compare"}}{{template "compare" $}}
 {{else if eq $.Tab "mrs"}}{{template "requests" $}}
 {{else if eq $.Tab "members"}}
 <h2>Miembros <button class="primary" data-open="grant">{{template "i" "plus"}}Gestionar acceso</button></h2>
-<div class="box">{{range $.Grants}}<div class="line"><span class="avatar">{{initial .Name}}</span><div class="grow"><b>{{.Name}}</b><small>{{if eq .Path $.Current.Path}}Directo{{else}}Heredado de {{.Path}}{{end}}</small></div>{{roleName .Level}}</div>{{else}}<div class="empty">Sin permisos asignados. El administrador global conserva el acceso.</div>{{end}}</div>
+<div class="box">{{range $.Grants}}<div class="line"><span class="avatar">{{initial .Name}}</span><div class="grow"><b>{{.Name}}</b><small>{{if eq .Path $.Current.Path}}Directo{{else}}Heredado de {{.Path}}{{end}}</small></div>{{roleName .Level}}</div>{{else}}<div class="empty">Sin permisos asignados. Los administradores globales conservan el acceso.</div>{{end}}</div>
 <dialog id="grant"><form method="post" class="stack"><h2>Gestionar acceso<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <input type="hidden" name="path" value="{{.Path}}"><label>Usuario<input name="name" required autofocus></label><label>Rol<select name="level"><option value="1">Lectura</option><option value="2">Escritura</option><option value="3">Administración</option><option value="0">Quitar rol directo</option></select></label>
 <small>Se conserva el rol más alto entre permisos directos y heredados.</small><button class="primary" name="action" value="grant">Aplicar</button></form></dialog>
@@ -232,7 +249,7 @@ git push -u origin main</pre>{{end}}{{end}}</div>
 <dialog id="password"><form class="stack" method="post"><h2>Cambiar contraseña<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <label>Actual<input type="password" name="old" autocomplete="current-password" required></label><label>Nueva contraseña<input type="password" minlength="12" name="password" autocomplete="new-password" placeholder="Mínimo 12 caracteres" required></label>
 <button class="primary" name="action" value="password">Guardar y volver a ingresar</button></form></dialog>
-{{if eq .User "admin"}}<dialog id="user"><form class="stack" method="post"><h2>Crear usuario<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2><label>Usuario<input name="name" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="48"></label>
+{{if .Admin}}<dialog id="user"><form class="stack" method="post"><h2>Crear usuario<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2><label>Usuario<input name="name" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="48"></label>
 <label>Contraseña<input type="password" name="password" minlength="12" placeholder="Mínimo 12 caracteres" required autocomplete="new-password"></label><button class="primary" name="action" value="user">Crear usuario</button></form></dialog>{{end}}
 <output role="status" hidden></output>
 {{end}}</body></html>

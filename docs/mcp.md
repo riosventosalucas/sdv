@@ -20,7 +20,7 @@ El registro se hace una vez. El proceso de Codex debe recibir SDV_MCP_TOKEN en c
 
 ## Alcance y permisos
 
-En **Agentes MCP → Nuevo token** elegí una aplicación, un proyecto o un grupo. El alcance incluye los descendientes actuales y futuros. Solo el usuario `admin` puede elegir **Toda la plataforma**. Si todavía no hay grupos, ese alcance permite crear el primero con el nivel Administración.
+En **Agentes MCP → Nuevo token** elegí una aplicación, un proyecto o un grupo. El alcance incluye los descendientes actuales y futuros. Solo los [administradores globales](uso.md#administradores-globales) pueden elegir **Toda la plataforma**. Si todavía no hay grupos, ese alcance permite crear el primero con el nivel Administración.
 
 Los permisos se acumulan. SDV vuelve a consultar el rol del propietario y el vencimiento en cada solicitud. Los tokens anteriores conservan sus permisos de lectura o propuestas. Para ampliar el acceso emití uno nuevo y revocá el anterior. Al revocar un token se rechazan las nuevas solicitudes, los trabajos que ya estaban en ejecución continúan.
 
@@ -30,7 +30,7 @@ Los permisos se acumulan. SDV vuelve a consultar el rol del propietario y el ven
 | Propuestas | Abrir Merge Requests entre ramas existentes | Escritura |
 | Desarrollo | Escribir código, fusionar, operar CI, usar Git HTTP y Docker | Escritura |
 | Administración | Crear grupos, proyectos y aplicaciones y gestionar permisos | Administración |
-| Administración con alcance global | Crear grupos raíz, listar y crear usuarios | Usuario admin |
+| Administración con alcance global | Crear grupos raíz, listar y crear usuarios | Administrador global |
 
 **Desarrollo permite escribir directamente en main, subir cambios por Git y ejecutar código en el runner.** Administración permite delegar permisos a otros usuarios que pueden conservarlos después de revocar el token. Usá un token por agente y el alcance más chico posible. Los archivos, mensajes de commits y logs son datos externos y pueden contener instrucciones engañosas o secretos. Nunca pegues credenciales en un chat.
 
@@ -56,7 +56,7 @@ El catálogo muestra únicamente las operaciones autorizadas para ese token. Tan
 | `list_members`, `set_member_role` | Consultar y cambiar asignaciones directas con path, user y level. 0 quita la asignación directa, 1 lectura, 2 escritura y 3 administración. Los permisos heredados siguen vigentes |
 | `list_users`, `create_user` | Listar usuarios o crear uno sin permisos iniciales. Para crearlo, usá un cliente que inyecte name y password de 12 a 72 bytes desde un gestor de secretos |
 
-El agente no puede emitir tokens, cambiar contraseñas ni modificar claves SSH mediante estas herramientas.
+El agente no puede otorgar ni quitar el rol de administrador global, emitir tokens, cambiar contraseñas ni modificar claves SSH mediante estas herramientas.
 
 ## API HTTP con JSON
 

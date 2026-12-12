@@ -19,7 +19,8 @@ cat .secrets/admin_password
 
 1. Abrí [http://localhost:3080](http://localhost:3080) e ingresá con el usuario **admin** y la contraseña generada.
 2. Cambiá la contraseña desde el menú de cuenta. El archivo conserva únicamente la contraseña inicial.
-3. Creá un grupo, un proyecto y una aplicación. Copiá la URL de clonación desde la aplicación.
+3. Para sumar [administradores globales](docs/uso.md#administradores-globales), entrá en **Usuarios** y elegí **Hacer administrador**.
+4. Creá un grupo, un proyecto y una aplicación. Copiá la URL de clonación desde la aplicación.
 
 El primer inicio construye la imagen, genera los secretos y levanta MySQL 8.4 localmente. También podés [usar MySQL externo](docs/despliegue.md#mysql-externo) desde el primer arranque.
 

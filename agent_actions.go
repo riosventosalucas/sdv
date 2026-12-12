@@ -71,7 +71,7 @@ func registerActions(s *catalog) {
 	if s.access == globalAccess {
 		register(s, "list_users", "List platform usernames. Use next as after.", true, listUsers)
 		register(s, "create_user", "Create a user with no initial grants. Never put passwords in chats.", false, func(a Agent, in UserInput) (Records, error) {
-			if a.Scope != "*" || a.Owner != "admin" || addUser(in.Name, in.Password) != nil {
+			if !a.Global || a.Access != globalAccess || addUser(in.Name, in.Password) != nil {
 				return nil, errors.New("Revisá el nombre y la contraseña del usuario.")
 			}
 			return Records{"user": in.Name}, nil
@@ -108,7 +108,7 @@ func listNodes(a Agent, in ListInput) (Records, error) {
 }
 
 func listUsers(a Agent, in ListInput) (Records, error) {
-	if a.Scope != "*" || a.Owner != "admin" {
+	if !a.Global || a.Access != globalAccess {
 		return nil, denied
 	}
 	rows, e := db.Query("SELECT name FROM users WHERE name>? ORDER BY name LIMIT 101", in.After)

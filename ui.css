@@ -141,3 +141,7 @@ textarea{border:1px solid var(--line);padding:10px;border-radius:8px}
 .command{border-radius:8px;margin-top:12px}
 #issue input[type=checkbox]{display:inline-block;width:auto;accent-color:var(--primary)}
 #issue .stack{display:flex;flex-direction:column}
+aside .bottom{display:flex;align-items:center}
+.accounts{margin-top:18px}
+.accounts .line{flex-wrap:wrap}
+.accounts .grow{min-width:130px}
