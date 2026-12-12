@@ -1,6 +1,6 @@
 # SDV · Sistema de Versiones
 
-**SDV es una plataforma Git autoalojada para equipos pequeños.** Organizá repositorios en grupos y proyectos, revisá cambios, ejecutá pipelines y publicá imágenes Docker. Los agentes de IA pueden consultar el código mediante MCP con permisos limitados a una parte del árbol.
+**SDV es una plataforma Git autoalojada para equipos pequeños.** Organizá repositorios en grupos y proyectos, revisá cambios, ejecutá pipelines y publicá imágenes Docker. Los agentes pueden trabajar por MCP o API HTTP con permisos por grupo, proyecto o aplicación.
 
 La aplicación está escrita en Go. El mismo binario sirve la interfaz web, Git por HTTP y SSH, y el servidor MCP. MySQL almacena los metadatos. El runner y el registro de imágenes son opcionales.
 
@@ -78,7 +78,7 @@ git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
 | Revisión | Diferencias entre ramas o commits, Merge Requests y detección de conflictos |
 | CI/CD | Ejecución en contenedores de trabajos definidos en `.gitlab-ci.yml` o `.sdv.sh` |
 | Imágenes | Registro Docker con autenticación, etiquetas y permisos por aplicación |
-| Agentes MCP | Lectura de código, historial, diffs y logs. Creación opcional de Merge Requests |
+| Agentes MCP | API HTTP y MCP con acceso gradual a Git, Merge Requests, CI, imágenes, estructura y usuarios |
 | Despliegue | Docker Compose local y stack para Docker Swarm con MySQL externo |
 
 ## Puertos y datos
@@ -87,6 +87,7 @@ git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
 | --- | --- |
 | Web, Git HTTP y registro Docker | `localhost:3080` |
 | Git SSH de lectura | `ssh://git@localhost:2223` |
+| Catálogo de herramientas con token Bearer | `http://localhost:3080/api/v1/tools` |
 | MCP por Streamable HTTP | `http://localhost:3080/mcp` |
 
 Compose publica los puertos sobre la interfaz local. MySQL y el registro interno quedan dentro de las redes de Docker. Conservá **la base de datos, los volúmenes de repositorios e imágenes y el directorio privado `.secrets/`** como un conjunto. Antes de migrar o actualizar, consultá la [guía de despliegue](docs/despliegue.md).

@@ -172,7 +172,7 @@ func parsePlan(data, branch, rev, path string) ([]Step, error) {
 	}
 	return steps, nil
 }
-func enqueue(path, branch, rev string) {
+func enqueue(path, branch, rev string) int64 {
 	var steps []Step
 	var err error
 	file := rev + ":.gitlab-ci.yml"
@@ -191,28 +191,30 @@ func enqueue(path, branch, rev string) {
 		state = "falló"
 		output = ".gitlab-ci.yml: " + err.Error()
 	} else if len(steps) == 0 {
-		return
+		return 0
 	}
 	plan, _ := json.Marshal(steps)
 	tx, e := db.Begin()
 	if e != nil {
 		log.Print(e)
-		return
+		return -1
 	}
 	defer tx.Rollback()
 	res, e := tx.Exec("INSERT INTO jobs(path,rev,state,output) VALUES(?,?,?,?)", path, rev, state, output)
 	if e != nil {
 		log.Print(e)
-		return
+		return -1
 	}
 	id, _ := res.LastInsertId()
 	if _, e = tx.Exec("INSERT INTO ci_plans VALUES(?,?,?)", id, branch, plan); e != nil {
 		log.Print(e)
-		return
+		return -1
 	}
 	if e = tx.Commit(); e != nil {
 		log.Print(e)
+		return -1
 	}
+	return id
 }
 func step(w http.ResponseWriter, r *http.Request) {
 	index, e := strconv.Atoi(r.URL.Query().Get("index"))

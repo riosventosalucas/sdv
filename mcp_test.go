@@ -30,9 +30,9 @@ func TestMCPRejectsUnauthenticated(t *testing.T) {
 	}
 }
 func TestMCPPermissions(t *testing.T) {
-	for _, propose := range []bool{false, true} {
+	for access := 0; access <= globalAccess; access++ {
 		ctx := context.Background()
-		server := agentServer(propose)
+		server := agentServer(access).server
 		handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 		srv := httptest.NewServer(handler)
 		defer srv.Close()
@@ -49,12 +49,12 @@ func TestMCPPermissions(t *testing.T) {
 		for _, tool := range result.Tools {
 			if !tool.Annotations.ReadOnlyHint {
 				writes++
-				if tool.Name != "create_merge_request" {
+				if access < developAccess && tool.Name != "create_merge_request" {
 					t.Fatal(tool.Name)
 				}
 			}
 		}
-		if (writes == 1) != propose || len(result.Tools)-writes != 10 {
+		if writes != []int{0, 1, 9, 13, 14}[access] || len(result.Tools)-writes != []int{11, 11, 11, 12, 13}[access] {
 			t.Fatalf("herramientas inesperadas: %d", len(result.Tools))
 		}
 		session.Close()

@@ -38,3 +38,14 @@ jobs:
           docker stack config -c stack.yml > /dev/null
       - name: Construir la imagen
         run: docker build -t sdv:test .
+      - name: Probar agentes en una instalación descartable
+        env:
+          COMPOSE_PROJECT_NAME: sdv-agent-test
+          SDV_IMAGE: sdv:test
+          SDV_HTTP_PORT: 13084
+          SDV_SSH_PORT: 12227
+        run: |
+          trap 'docker compose --profile "*" down -v' EXIT
+          docker pull alpine:3.23
+          ./start --profile images
+          python3 tests/agents.py 13084

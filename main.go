@@ -85,7 +85,7 @@ func initDB() {
 		time.Sleep(pool.delay)
 	}
 	for _, stmt := range []string{
-		"CREATE TABLE IF NOT EXISTS mcp_tokens (id BIGINT AUTO_INCREMENT PRIMARY KEY,owner VARCHAR(48) NOT NULL,label VARCHAR(80) CHARACTER SET utf8mb4,scope VARCHAR(512) NOT NULL,propose BOOLEAN NOT NULL,digest BINARY(32) UNIQUE NOT NULL,expires DATETIME NOT NULL,INDEX(owner,expires))",
+		"CREATE TABLE IF NOT EXISTS mcp_tokens (id BIGINT AUTO_INCREMENT PRIMARY KEY,owner VARCHAR(48) NOT NULL,label VARCHAR(80) CHARACTER SET utf8mb4,scope VARCHAR(512) NOT NULL,propose TINYINT NOT NULL,digest BINARY(32) UNIQUE NOT NULL,expires DATETIME NOT NULL,INDEX(owner,expires))",
 		"CREATE TABLE IF NOT EXISTS ssh_keys (fingerprint varchar(80) PRIMARY KEY,owner varchar(48),label varchar(80) CHARACTER SET utf8mb4)",
 		"CREATE TABLE IF NOT EXISTS merge_requests (id bigint AUTO_INCREMENT PRIMARY KEY,path varchar(512),src varchar(512) CHARACTER SET utf8mb4,dst varchar(512) CHARACTER SET utf8mb4,title varchar(200) CHARACTER SET utf8mb4,author varchar(48),state varchar(16),base char(40),head char(40),INDEX(path,id))",
 		"CREATE TABLE IF NOT EXISTS ci_plans (job bigint PRIMARY KEY,branch varchar(512) CHARACTER SET utf8mb4,plan mediumblob)",
@@ -385,7 +385,10 @@ func main() {
 	initDB()
 	startSSH()
 	setup()
-	http.Handle("/mcp", mcpHandler())
+	agents := mcpHandler()
+	http.Handle("/mcp", agents)
+	http.Handle("GET /api/v1/tools", agents)
+	http.Handle("POST /api/v1/tools/{tool}", agents)
 	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if db.Ping() != nil {
 			w.WriteHeader(503)

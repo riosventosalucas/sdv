@@ -7,10 +7,11 @@
 <div class="box">
 <div class="line"><div class="grow"><b>Streamable HTTP</b><small>Usá esta URL en tu cliente MCP con autenticación Bearer.</small></div><button data-copy="{{.Origin}}/mcp">{{template "i" "copy"}}Copiar URL</button></div>
 <pre>{{.Origin}}/mcp</pre>
+<div class="line"><div class="grow"><b>API HTTP · JSON</b><small>Consultá las herramientas disponibles con el mismo token Bearer.</small></div><button data-copy="{{.Origin}}/api/v1/tools">{{template "i" "copy"}}Copiar URL</button></div><pre>GET {{.Origin}}/api/v1/tools</pre>
 </div>
 <h2>Tokens activos <span class="count">{{len .Agents}}</span></h2>
 <div class="box">{{range .Agents}}
-<form class="line" method="post"><div class="grow"><b>{{.Label}}</b><small>{{.Scope}} · {{if .Propose}}Lectura y creación de solicitudes{{else}}Solo lectura{{end}}</small><small>Vence el {{.Expires}} UTC</small></div>
+<form class="line" method="post"><div class="grow"><b>{{.Label}}</b><small>{{if eq .Scope "*"}}Toda la plataforma{{else}}{{.Scope}}{{end}} · {{.Permission}}</small><small>Vence el {{.Expires}} UTC</small></div>
 <input type="hidden" name="id" value="{{.ID}}"><button name="action" value="revokeMCP">Revocar</button></form>
 {{else}}<div class="empty">No hay agentes con acceso mediante tokens de tu cuenta.</div>{{end}}</div>
 <h2>Conectar Codex</h2>
@@ -19,11 +20,16 @@
 <dialog id="issue"><form method="post" class="stack">
 <h2>Nuevo token MCP<button type="button" class="plain" data-close aria-label="Cerrar">{{template "i" "close"}}</button></h2>
 <label>Nombre del agente<input required name="label" maxlength="80" placeholder="Ej. Revisor de código" autofocus></label>
-<label>Alcance<select required name="scope"><option value="">Seleccioná una aplicación, proyecto o grupo</option>{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
+<label>Alcance<select required name="scope"><option value="">Seleccioná una aplicación, proyecto o grupo</option>{{if eq .User "admin"}}<option value="*">Toda la plataforma</option>{{end}}{{range .All}}<option value="{{.Path}}">{{.Kind}} · {{.Path}}</option>{{end}}</select></label>
 <small>Incluye todos los descendientes, también los futuros. El agente podrá leer código, diffs y logs de pipelines. Los logs pueden contener secretos.</small>
 <label>Vencimiento<select name="days"><option value="1">1 día</option><option value="7" selected>7 días</option><option value="30">30 días</option><option value="90">90 días</option></select></label>
-<label class="permit"><input type="checkbox" name="propose" value="yes"> Permitir crear Merge Requests</label>
-<small>Por defecto solo lectura. Crear solicitudes requiere escritura en el alcance elegido. El agente no puede fusionar cambios.</small>
+<label>Permisos<select name="access">
+<option value="0">Solo lectura</option>
+<option value="1">Propuestas · Abrir Merge Requests</option>
+<option value="2">Desarrollo · Git, merges, CI y Docker</option>
+<option value="3">Administración · Estructura y accesos</option>
+</select></label>
+<small>Cada nivel incluye los anteriores. Desarrollo permite modificar main y ejecutar código. Administración permite delegar permisos y, con alcance global, crear usuarios.</small>
 <button class="primary" name="action" value="newMCP">Generar token</button>
 </form></dialog>
 {{end}}

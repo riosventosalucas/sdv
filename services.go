@@ -31,7 +31,16 @@ func setup() {
 }
 func authorize(w http.ResponseWriter, r *http.Request, path string, write bool) bool {
 	user, pw, ok := r.BasicAuth()
-	if !ok || !login(user, pw) {
+	var agent Agent
+	usingToken := user == "sdv-agent" && strings.HasPrefix(pw, "sdv_mcp_")
+	if usingToken {
+		agent, ok = authenticateAgent(r.Context(), pw)
+		ok = ok && agent.Access >= developAccess
+		user = agent.Owner
+	} else {
+		ok = ok && login(user, pw)
+	}
+	if !ok {
 		w.Header().Set("WWW-Authenticate", `Basic realm="SDV"`)
 		http.Error(w, "Ingresá tus credenciales", 401)
 		return false
@@ -45,7 +54,7 @@ func authorize(w http.ResponseWriter, r *http.Request, path string, write bool) 
 		return false
 	}
 	level := role(user, appPath)
-	if level < 1 {
+	if level < 1 || (usingToken && !agent.allows(appPath)) {
 		http.NotFound(w, r)
 		return false
 	}

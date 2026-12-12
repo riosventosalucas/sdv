@@ -1,0 +1,162 @@
+"""Prueba destructiva solo para un Compose descartable con images y sin runner."""
+import base64
+import http.cookiejar
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, Request, build_opener
+
+base = "http://localhost:" + str(int(sys.argv[1]))
+web = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+group = "test-" + secrets.token_hex(4)
+user = "user-" + group
+project = group + "/demo"
+app = project + "/web"
+
+
+def form(route, **data):
+    req = Request(base + route, urlencode(data).encode(), {"Origin": base})
+    return web.open(req).read().decode()
+
+
+def issue(scope, access):
+    page = form("/?tab=mcp", action="newMCP", label=group, scope=scope, access=access, days=1)
+    token = re.search(r'id="issued-token"[^>]*>([^<]+)', page)
+    assert token, "No se pudo emitir el token"
+    return token[1]
+
+
+def request(token, route, data=None, status=200, basic=False):
+    auth = "Bearer " + token
+    if basic:
+        auth = "Basic " + base64.b64encode(("sdv-agent:" + token).encode()).decode()
+    headers = {"Authorization": auth, "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream"}
+    req = Request(base + route, None if data is None else json.dumps(data).encode(), headers)
+    try:
+        # Sin cookies de sesión.
+        res = build_opener().open(req)
+    except HTTPError as err:
+        res = err
+    body = res.read()
+    assert res.status == status, (route, res.status, body[:180])
+    if status == 200 and not basic:
+        return json.loads(body)
+
+
+def call(token, tool, status=200, **data):
+    return request(token, "/api/v1/tools/" + tool, data, status)
+
+
+def mcp(token, tool, **data):
+    reply = request(token, "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                   "params": {"name": tool, "arguments": data}})
+    assert "result" in reply and not reply["result"].get("isError"), reply
+    return json.loads(reply["result"]["content"][0]["text"])
+
+
+form("/", action="login", name="admin", password=Path(".secrets/admin_password").read_text().strip())
+root = issue("*", 3)
+assert "create_user" in request(root, "/api/v1/tools")
+mcp(root, "create_group", parent="", name=group)
+admin = issue(group, 3)
+call(admin, "create_group", 400, parent="", name="outside")
+call(admin, "create_user", 404, name=user)
+call(admin, "create_project", parent=group, name="demo")
+call(admin, "create_application", parent=project, name="web")
+call(admin, "create_application", parent=project, name="other")
+pw = secrets.token_hex(16)
+call(root, "create_user", name=user, password=pw)
+call(admin, "set_member_role", path=project, user=user, level=2)
+admin_web = web
+web = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+form("/", action="login", name=user, password=pw)
+limited = issue(project, 2)
+assert "commit_files" in request(limited, "/api/v1/tools")
+for scope, level in [("*", 0), (project, 3), (group, 0)]:
+    page = form("/?tab=mcp", action="newMCP", label=group, scope=scope, access=level, days=1)
+    assert 'id="issued-token"' not in page
+web = admin_web
+call(admin, "set_member_role", path=project, user=user, level=1)
+assert "commit_files" not in request(limited, "/api/v1/tools")
+assert call(admin, "list_members", path=project)["members"][0]["user"] == user
+call(admin, "set_member_role", path=project, user=user, level=0)
+assert not call(admin, "list_members", path=project)["members"]
+request(limited, "/api/v1/tools", status=401)
+dev = issue(app, 2)
+reader = issue(app, 0)
+proposal = issue(app, 1)
+assert call(dev, "list_applications")["applications"] == [app]
+assert len(call(admin, "list_nodes")["nodes"]) == 4
+call(dev, "list_branches", 400, app=project + "/other")
+call(reader, "create_merge_request", 404)
+call(proposal, "commit_files", 404)
+call(dev, "set_member_role", 404)
+call(dev, "commit_files", 400, app=app)
+initial = mcp(dev, "commit_files", app=app, branch="main", expected_head="", message="init",
+              changes=[{"action": "create", "path": "README.md", "content": "hola"},
+                       {"action": "create", "path": ".sdv.sh", "content": "echo test"}])
+sha = initial["sha"]
+job = initial["pipeline_id"]
+call(dev, "cancel_pipeline", app=app, id=job)
+assert call(dev, "retry_pipeline", app=app, id=job)["id"] > job
+assert call(dev, "run_pipeline", app=app, branch="main")["id"] > job
+call(dev, "create_branch", app=app, branch="feature/test", **{"from": "main"})
+changes = [{"action": "update", "path": "README.md", "content": "cambio"},
+           {"action": "create", "path": "src/index.html", "content": "hola"},
+           {"action": "delete", "path": ".sdv.sh"}]
+commit = dict(app=app, branch="feature/test", expected_head=sha, message="cambio")
+call(dev, "commit_files", 400, **commit, changes=[{"action": "create", "path": "../bad"}])
+call(dev, "commit_files", 400, **commit, changes=[{"action": "update", "path": "README.md"}])
+head = call(dev, "commit_files", **commit, changes=changes)["sha"]
+call(dev, "commit_files", 400, **commit, changes=changes)
+call(dev, "delete_branch", 400, app=app, branch="feature/test", expected_head=head)
+mr = dict(app=app, source="feature/test", target="main", title="cambios")
+first = call(proposal, "create_merge_request", **mr)["id"]
+call(dev, "close_merge_request", app=app, id=first)
+second = call(proposal, "create_merge_request", **mr)["id"]
+call(dev, "merge_merge_request", 400, app=app, id=second, base=head, head=head)
+mcp(dev, "merge_merge_request", app=app, id=second, base=sha, head=head)
+call(dev, "delete_branch", app=app, branch="feature/test", expected_head=head)
+assert mcp(reader, "read_file", app=app, path="README.md")["content"] == "cambio"
+request(dev, "/v2/" + app + "/tags/list", basic=True, status=404)
+request(dev, "/" + app + ".git/info/refs?service=git-upload-pack", basic=True)
+request(dev, "/" + project + "/other.git/info/refs?service=git-upload-pack", basic=True, status=404)
+request(reader, "/v2/", basic=True, status=401)
+request(dev, "/v2/", basic=True)
+with tempfile.TemporaryDirectory() as work:
+    env = dict(os.environ, DOCKER_CONFIG=work, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0="http.extraHeader", GIT_CONFIG_VALUE_0="Authorization: Basic " +
+               base64.b64encode(("sdv-agent:" + dev).encode()).decode())
+
+    def run(*args, data=None):
+        subprocess.run(args, input=data, cwd=work, env=env, check=True, stdout=subprocess.DEVNULL)
+
+    run("git", "clone", "-q", base + "/" + app + ".git", "repo")
+    run("git", "-C", "repo", "push", "-q", "origin", "main:agent-push")
+    assert "agent-push" in call(dev, "list_branches", app=app)["branches"]
+    host = base.removeprefix("http://")
+    image = host + "/" + app + ":demo"
+    run("docker", "login", "-u", "sdv-agent", "--password-stdin", host, data=dev.encode())
+    run("docker", "tag", "alpine:3.23", image)
+    try:
+        run("docker", "push", image)
+        run("docker", "pull", image)
+        assert "demo" in call(dev, "list_image_tags", app=app)["tags"]
+    finally:
+        run("docker", "image", "rm", image)
+
+page = web.open(base + "/?tab=mcp").read().decode()
+ids = re.findall(r'<b>' + group + r'</b>.*?name="id" value="(\d+)"', page, re.S)
+assert len(ids) == 5
+for token_id in ids:
+    form("/?tab=mcp", action="revokeMCP", id=token_id)
+request(dev, "/api/v1/tools", status=401)
+print("OK: MCP, API, Git, MR, CI, permisos, Docker y revocación")
