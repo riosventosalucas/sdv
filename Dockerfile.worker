@@ -1,0 +1,5 @@
+ARG SDV_IMAGE=sdv:local
+FROM ${SDV_IMAGE} AS app
+FROM docker:29-cli
+COPY --from=app /usr/bin/sdv /usr/bin/sdv
+ENTRYPOINT ["/usr/bin/sdv"]

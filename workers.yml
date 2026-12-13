@@ -1,0 +1,85 @@
+version: "3.8"
+services:
+  app:
+    environment:
+      SDV_DEPLOY_POLICY: /etc/sdv-deploy.yml
+    configs:
+      - source: deploy_policy
+        target: /etc/sdv-deploy.yml
+    secrets:
+      - builder_token
+      - deployer_dev_token
+  builder:
+    image: ${SDV_WORKER_IMAGE:?Falta SDV_WORKER_IMAGE}
+    command: ["builder"]
+    environment:
+      SERVER: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
+      SDV_DEPLOY_POLICY: /etc/sdv-deploy.yml
+      DOCKER_CONFIG: /run/docker-auth
+      SDV_TASK_CPUS: "${SDV_TASK_CPUS:-1}"
+      SDV_TASK_MEMORY: ${SDV_TASK_MEMORY:-256m}
+    configs:
+      - source: deploy_policy
+        target: /etc/sdv-deploy.yml
+    secrets:
+      - builder_token
+      - source: builder_registry
+        target: /run/docker-auth/config.json
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == worker
+          - node.labels.sdv_builder == true
+          - node.labels.sdv_lite_data != true
+          - node.labels.sdv_lite_ci != true
+      resources:
+        limits:
+          memory: ${SDV_BUILDER_MEMORY:-192M}
+  deployer-dev:
+    image: ${SDV_WORKER_IMAGE:?Falta SDV_WORKER_IMAGE}
+    command: ["deployer-dev"]
+    environment:
+      SERVER: https://${SDV_DOMAIN:?Falta SDV_DOMAIN}
+      SDV_DEPLOY_POLICY: /etc/sdv-deploy.yml
+      DOCKER_CONFIG: /run/docker-auth
+      SDV_TASK_CPUS: "${SDV_TASK_CPUS:-1}"
+      SDV_TASK_MEMORY: ${SDV_TASK_MEMORY:-256m}
+    configs:
+      - source: deploy_policy
+        target: /etc/sdv-deploy.yml
+    secrets:
+      - deployer_dev_token
+      - source: deployer_registry
+        target: /run/docker-auth/config.json
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+          - node.labels.sdv_deployer_dev == true
+          - node.labels.sdv_lite_data != true
+      resources:
+        limits:
+          memory: ${SDV_DEPLOYER_MEMORY:-128M}
+configs:
+  deploy_policy:
+    name: ${SDV_POLICY_NAME:-sdv_deploy_policy_v1}
+    file: ${SDV_POLICY_FILE:?Falta SDV_POLICY_FILE}
+secrets:
+  builder_token:
+    external: true
+    name: ${SDV_BUILDER_TOKEN_SECRET:-sdv_builder_token}
+  deployer_dev_token:
+    external: true
+    name: ${SDV_DEPLOYER_TOKEN_SECRET:-sdv_deployer_dev_token}
+  builder_registry:
+    external: true
+    name: ${SDV_BUILDER_AUTH_SECRET:-sdv_builder_registry}
+  deployer_registry:
+    external: true
+    name: ${SDV_DEPLOYER_AUTH_SECRET:-sdv_deployer_registry}

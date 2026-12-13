@@ -88,6 +88,7 @@ func initDB() {
 		"CREATE TABLE IF NOT EXISTS mcp_tokens (id BIGINT AUTO_INCREMENT PRIMARY KEY,owner VARCHAR(48) NOT NULL,label VARCHAR(80) CHARACTER SET utf8mb4,scope VARCHAR(512) NOT NULL,propose TINYINT NOT NULL,digest BINARY(32) UNIQUE NOT NULL,expires DATETIME NOT NULL,INDEX(owner,expires))",
 		"CREATE TABLE IF NOT EXISTS ssh_keys (fingerprint varchar(80) PRIMARY KEY,owner varchar(48),label varchar(80) CHARACTER SET utf8mb4)",
 		"CREATE TABLE IF NOT EXISTS merge_requests (id bigint AUTO_INCREMENT PRIMARY KEY,path varchar(512),src varchar(512) CHARACTER SET utf8mb4,dst varchar(512) CHARACTER SET utf8mb4,title varchar(200) CHARACTER SET utf8mb4,author varchar(48),state varchar(16),base char(40),head char(40),INDEX(path,id))",
+		"CREATE TABLE IF NOT EXISTS deployments (job bigint PRIMARY KEY,stack varchar(64) NOT NULL,plan mediumblob NOT NULL,digest varchar(71) NOT NULL DEFAULT '',approver varchar(48) NOT NULL DEFAULT '',lease varchar(64) NOT NULL DEFAULT '',busy_stack varchar(64) UNIQUE)",
 		"CREATE TABLE IF NOT EXISTS ci_plans (job bigint PRIMARY KEY,branch varchar(512) CHARACTER SET utf8mb4,plan mediumblob)",
 		"CREATE TABLE IF NOT EXISTS users (name varchar(48) PRIMARY KEY, hash binary(60) NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS platform_admins (name varchar(48) PRIMARY KEY, FOREIGN KEY(name) REFERENCES users(name) ON DELETE CASCADE)",
@@ -143,6 +144,8 @@ func gitRaw(path string, args ...string) string {
 }
 
 type Job struct {
+	Deployment                           *releasePlan
+	Digest                               string
 	Branch                               string
 	ID                                   int
 	Rev, State, Output, Path, Name, Date string
@@ -214,6 +217,8 @@ func change(r *http.Request, user string) string {
 		default:
 			return "Rol inválido."
 		}
+	case "approveDeploy", "rejectDeploy":
+		return decideRelease(r, user)
 	case "enableRepo":
 		return enableProjectRepo(user, path)
 	case "group", "project", "app":
@@ -410,10 +415,15 @@ func ui(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func main() {
+	if len(os.Args) > 1 {
+		check(runWorker(os.Args[1]))
+		return
+	}
 	check(configureURLs())
 	initDB()
 	startSSH()
 	setup()
+	setupDeployments()
 	agents := mcpHandler()
 	http.Handle("/mcp", agents)
 	http.Handle("GET /api/v1/tools", agents)

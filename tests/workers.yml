@@ -1,0 +1,18 @@
+# Para Compose descartable, nunca sobre un stack existente.
+services:
+  app:
+    environment:
+      SDV_DEPLOY_POLICY: /policy.yml
+    volumes:
+      - ./tests/policy.yml:/policy.yml:ro
+    secrets:
+      - builder_token
+      - deployer_dev_token
+  test-registry:
+    image: registry:2.8.3
+    ports: ["127.0.0.1:15086:5000"]
+secrets:
+  builder_token:
+    file: .secrets/builder_token
+  deployer_dev_token:
+    file: .secrets/deployer_dev_token

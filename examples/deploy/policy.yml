@@ -1,0 +1,12 @@
+# Ejemplo sin activar. Montar fuera del repositorio que se va a desplegar.
+rules:
+  - scope: empresa/saas/*
+    repository: empresa/saas/tienda
+    environment: dev
+    branch: dev
+    image: imagenes.ejemplo.com/empresa/saas/tienda
+    stack: tienda-dev
+    service: web
+    migration: ["./bin/migrate", "up"]
+    network: tienda-dev_backend
+    env_secret: true

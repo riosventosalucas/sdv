@@ -10,6 +10,8 @@ SDV_DOMAIN=${SDV_DOMAIN%/}
 export SDV_DOMAIN
 export PUBLIC_URL MYSQL_ADDR
 set -- -c stack.yml
+if [ -n "${SDV_POLICY_FILE:-}" ]; then set -- "$@" -c workers.yml; fi
+if [ -n "${SDV_WORKERS_OVERRIDE:-}" ]; then set -- "$@" -c "$SDV_WORKERS_OVERRIDE"; fi
 if [ -n "${MYSQL_CA_FILE:-}" ]; then set -- "$@" -c mysql-ca.yml; fi
 case "$action" in
   config) docker stack config "$@" ;;

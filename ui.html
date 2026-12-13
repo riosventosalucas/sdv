@@ -97,10 +97,19 @@
 {{define "tree"}}<ul>{{range .Children}}<li>{{if .Children}}<details {{if .Open}}open{{end}}><summary>{{template "i" "right"}}{{end}}
 <a href="/?p={{.Path}}" title="{{.Kind}} · {{.Path}}" {{if .Selected}}aria-current="page"{{end}}><span class="{{template "kind" .}}">{{template "symbol" .}}</span>{{.Name}}</a>
 {{if .Children}}</summary>{{template "tree" .}}</details>{{end}}</li>{{end}}</ul>{{end}}
-{{define "status"}}<span class="status {{.State}}">{{if eq .State "correcto"}}{{template "i" "check"}}Correcto{{else if eq .State "falló"}}{{template "i" "close"}}Falló{{else}}{{template "i" "clock"}}{{.State}}{{end}}</span>{{end}}
+{{define "status"}}<span class="status {{.State}}">{{if eq .State "correcto"}}{{template "i" "check"}}Correcto{{else if or (eq .State "falló") (eq .State "error")}}{{template "i" "close"}}Falló{{else}}{{template "i" "clock"}}{{.State}}{{end}}</span>{{end}}
 {{define "jobs"}}<div class="box jobs">{{range .Jobs}}
 <details id="job-{{.ID}}"><summary>{{template "status" .}}<b>#{{.ID}}</b><span class="grow ellipsis">{{.Name}} · {{.Branch}}</span><code>{{.Rev}}</code>{{if .Date}}<time datetime="{{.Date}}">{{.Date}}</time>{{end}}{{template "i" "down"}}</summary>
-{{if $.Current.HasRepo}}<pre>{{if .Output}}{{.Output}}{{else}}Sin salida disponible.{{end}}</pre>{{else}}<a class="loglink" href="/?p={{.Path}}&tab=pipelines#job-{{.ID}}">Ver ejecución en {{.Path}} {{template "i" "right"}}</a>{{end}}</details>
+{{if $.Current.HasRepo}}{{if .Deployment}}<div class="release">
+<b>{{.Deployment.Manifest.Environment}} · {{.Deployment.Manifest.Stack}}</b>
+<small>Commit {{.Deployment.Revision}} · Migraciones {{if .Deployment.Manifest.Migrations}}sí{{else}}no{{end}}</small>
+<code>{{.Deployment.Manifest.Image}}{{if .Digest}}@{{.Digest}}{{end}}</code>
+{{if eq .State "aprobar"}}<p>Revisá el commit y la imagen antes de aprobar el despliegue.</p>
+{{if $.Admin}}<form class="actions" method="post">
+<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="path" value="{{.Path}}">
+<input type="hidden" name="digest" value="{{.Digest}}"><input type="hidden" name="revision" value="{{.Deployment.Revision}}">
+<button name="action" value="rejectDeploy">Rechazar</button><button class="primary" name="action" value="approveDeploy">Aprobar despliegue en dev</button>
+</form>{{else}}<small>Pendiente de aprobación de un administrador global.</small>{{end}}{{end}}</div>{{end}}<pre>{{if .Output}}{{.Output}}{{else}}Sin salida disponible.{{end}}</pre>{{else}}<a class="loglink" href="/?p={{.Path}}&tab=pipelines#job-{{.ID}}">Ver ejecución en {{.Path}} {{template "i" "right"}}</a>{{end}}</details>
 {{else}}<div class="empty">{{template "i" "pipeline"}} Todavía no hay ejecuciones. Agregá <code>.gitlab-ci.yml</code> en la raíz de la aplicación y hacé push.</div>{{end}}</div>{{end}}
 {{define "listitem"}}<a class="line entry" href="/?p={{.Path}}" data-name="{{.Name}}"><span class="tile {{template "kind" .}}">{{template "symbol" .}}</span><div class="grow"><b>{{.Name}}</b><small>{{.Path}}</small></div><span class="meta">{{.Summary}}</span>{{template "i" "right"}}</a>{{end}}
 {{define "filter"}}<div class="toolbar"><label class="filter">{{template "i" "search"}}<input id="filter" type="search" placeholder="Filtrar por nombre" aria-label="Filtrar por nombre"></label><button id="order" aria-label="Cambiar orden" title="Cambiar orden">{{template "i" "sort"}}<span>A–Z</span></button></div>{{end}}

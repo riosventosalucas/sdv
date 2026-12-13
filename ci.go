@@ -186,12 +186,20 @@ func enqueue(path, branch, rev string) int64 {
 	} else if branch == "main" && git(path, "cat-file", "-t", rev+":.sdv.sh") == "blob" {
 		steps = []Step{{"sdv", "test", "alpine:3.23", "sh .sdv.sh"}}
 	}
+	release, deployErr := deploymentFor(path, branch, rev)
 	state, output := "pendiente", ""
 	if err != nil {
-		state = "falló"
+		state = "error"
+		release = nil
 		output = ".gitlab-ci.yml: " + err.Error()
+	} else if deployErr != nil {
+		state = "error"
+		output = ".sdv-deploy.yml: " + deployErr.Error()
 	} else if len(steps) == 0 {
-		return 0
+		if release == nil {
+			return 0
+		}
+		state = "construir"
 	}
 	plan, _ := json.Marshal(steps)
 	tx, e := db.Begin()
@@ -209,6 +217,13 @@ func enqueue(path, branch, rev string) int64 {
 	if _, e = tx.Exec("INSERT INTO ci_plans VALUES(?,?,?)", id, branch, plan); e != nil {
 		log.Print(e)
 		return -1
+	}
+	if release != nil {
+		raw, _ := json.Marshal(release)
+		if _, e = tx.Exec("INSERT INTO deployments(job,stack,plan) VALUES(?,?,?)", id, release.Manifest.Stack, raw); e != nil {
+			log.Print(e)
+			return -1
+		}
 	}
 	if e = tx.Commit(); e != nil {
 		log.Print(e)

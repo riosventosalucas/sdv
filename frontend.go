@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -94,8 +95,8 @@ func (p *Page) activity() {
 	if p.Current.Path == "" {
 		return
 	}
-	rows, err := db.Query(`SELECT COALESCE((SELECT branch FROM ci_plans WHERE job=j.id),'main'),j.id,LEFT(j.rev,8),j.state,IF(?,COALESCE(j.output,''),''),n.path,COALESCE(DATE_FORMAT(j.started,'%Y-%m-%dT%H:%i:%sZ'),'')
- FROM jobs j JOIN nodes n ON n.storage=j.path
+	rows, err := db.Query(`SELECT COALESCE((SELECT branch FROM ci_plans WHERE job=j.id),'main'),j.id,LEFT(j.rev,8),j.state,IF(?,COALESCE(j.output,''),''),n.path,COALESCE(DATE_FORMAT(j.started,'%Y-%m-%dT%H:%i:%sZ'),''),d.plan,COALESCE(d.digest,'')
+ FROM jobs j JOIN nodes n ON n.storage=j.path LEFT JOIN deployments d ON d.job=j.id
  WHERE n.path=? OR (? AND LOCATE(CONCAT(?,'/'),n.path)=1) ORDER BY j.id DESC LIMIT 10`, p.Current.HasRepo(), p.Current.Path, !p.Current.HasRepo(), p.Current.Path)
 	if err != nil {
 		return
@@ -103,7 +104,11 @@ func (p *Page) activity() {
 	defer rows.Close()
 	for rows.Next() {
 		var j Job
-		if rows.Scan(&j.Branch, &j.ID, &j.Rev, &j.State, &j.Output, &j.Path, &j.Date) == nil {
+		var raw []byte
+		if rows.Scan(&j.Branch, &j.ID, &j.Rev, &j.State, &j.Output, &j.Path, &j.Date, &raw, &j.Digest) == nil {
+			if raw != nil {
+				json.Unmarshal(raw, &j.Deployment)
+			}
 			j.Name = j.Path[strings.LastIndex(j.Path, "/")+1:]
 			p.Jobs = append(p.Jobs, j)
 		}

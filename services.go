@@ -217,11 +217,11 @@ func ci(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return
 		}
-		state := "falló"
+		state := "error"
 		if r.URL.Query().Get("ok") == "1" {
 			state = "correcto"
 		}
-		_, e = db.Exec("UPDATE jobs SET state=?,output=? WHERE id=? AND state='activo'", state, b, r.URL.Query().Get("id"))
+		_, e = db.Exec("UPDATE jobs SET state=IF(? AND EXISTS(SELECT 1 FROM deployments WHERE job=jobs.id),'construir',?),output=? WHERE id=? AND state='activo'", state == "correcto", state, b, r.URL.Query().Get("id"))
 		if e != nil {
 			http.Error(w, "MySQL", 500)
 		}

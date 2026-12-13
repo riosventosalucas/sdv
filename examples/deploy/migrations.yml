@@ -1,0 +1,10 @@
+version: "3.8"
+services:
+  deployer-dev:
+    secrets:
+      - source: tienda_migration
+        target: tienda-dev-env
+secrets:
+  tienda_migration:
+    external: true
+    name: tienda_dev_migration_env

@@ -145,3 +145,7 @@ aside .bottom{display:flex;align-items:center}
 .accounts{margin-top:18px}
 .accounts .line{flex-wrap:wrap}
 .accounts .grow{min-width:130px}
+.release{padding:16px 20px;display:grid;gap:8px;overflow-wrap:anywhere}
+.release .actions{flex-wrap:wrap}
+.status.aprobar{background:#fff1cf;color:#824d00}
+.status.error{background:#ffe8ea;color:#9d263b}

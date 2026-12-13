@@ -235,7 +235,7 @@ func retryPipeline(a Agent, in PipelineInput) (Records, error) {
 		return nil, e
 	}
 	var branch, rev string
-	if db.QueryRow("SELECT p.branch,j.rev FROM jobs j JOIN ci_plans p ON j.id=p.job WHERE j.path=? AND j.id=? AND j.state NOT IN ('activo','pendiente')", storage, in.ID).Scan(&branch, &rev) != nil || git(storage, "cat-file", "-t", rev) != "commit" {
+	if db.QueryRow("SELECT p.branch,j.rev FROM jobs j JOIN ci_plans p ON j.id=p.job WHERE j.path=? AND j.id=? AND j.state NOT IN ('pendiente','activo','construir','construyendo','aprobar','aprobado','desplegando')", storage, in.ID).Scan(&branch, &rev) != nil || git(storage, "cat-file", "-t", rev) != "commit" {
 		return nil, errors.New("Pipeline terminado no disponible.")
 	}
 	return queueTool(storage, branch, rev)
@@ -245,7 +245,7 @@ func cancelPipeline(a Agent, in PipelineInput) (Records, error) {
 	if e != nil {
 		return nil, e
 	}
-	result, e := db.Exec("UPDATE jobs SET state='cancelado' WHERE path=? AND id=? AND state='pendiente'", storage, in.ID)
+	result, e := db.Exec("UPDATE jobs SET state='cancelado' WHERE path=? AND id=? AND state IN ('pendiente','construir')", storage, in.ID)
 	if e != nil {
 		return nil, denied
 	}

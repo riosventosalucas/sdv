@@ -50,3 +50,24 @@ jobs:
           ./start --profile images
           python3 tests/agents.py 13084
           python3 tests/agents.py 13084 --project
+      - name: Validar políticas y colas de despliegue
+        env:
+          COMPOSE_PROJECT_NAME: sdv-releases-test
+          SDV_IMAGE: sdv:test
+          SDV_HTTP_PORT: 13087
+          SDV_SSH_PORT: 12230
+          SDV_DOMAIN: git.example.org
+          SDV_WORKER_IMAGE: sdv:worker-test
+          SDV_POLICY_FILE: examples/deploy/policy.yml
+          SDV_WORKERS_OVERRIDE: examples/deploy/migrations.yml
+        run: |
+          MYSQL_ADDR=db.example.org:3306 ./swarm config >/dev/null
+          docker build -f Dockerfile.worker --build-arg SDV_IMAGE=sdv:test -t sdv:worker-test .
+          trap 'docker compose -f compose.yaml -f tests/workers.yml --profile "*" down -v' EXIT
+          mkdir -p .secrets
+          for key in builder_token deployer_dev_token; do
+            openssl rand -hex 24 >".secrets/$key"
+            chmod 444 ".secrets/$key"
+          done
+          ./start -f compose.yaml -f tests/workers.yml
+          python3 tests/releases.py

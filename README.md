@@ -6,7 +6,7 @@ La aplicación está escrita en Go. El mismo binario sirve la interfaz web, Git 
 
 > **Beta para equipos de confianza.** SSH permite clonar y descargar cambios. Para subir código usá HTTP(S). El runner interpreta un subconjunto de GitLab CI. El despliegue en Swarm está preparado y requiere validación en el clúster de destino.
 
-[Instalación y Swarm](docs/despliegue.md) · [Guía de uso](docs/uso.md) · [Pipelines](docs/pipelines.md) · [Agentes MCP](docs/mcp.md)
+[Instalación y Swarm](docs/despliegue.md) · [Guía de uso](docs/uso.md) · [Pipelines](docs/pipelines.md) · [Despliegues en dev](docs/workers.md) · [Agentes MCP](docs/mcp.md)
 
 ## Inicio rápido
 
@@ -72,6 +72,10 @@ git clone http://localhost:3080/empresa/desarrollo/tienda/web.git
 ```
 
 Para un proyecto existente sin repositorio propio usá **Activar repositorio Git** o la herramienta MCP `enable_project_repository`. Se crea un repositorio vacío y se mantienen las aplicaciones existentes.
+
+## Despliegues en desarrollo
+
+SDV permite construir, probar y publicar imágenes con un worker `builder` y actualizar servicios de Swarm con un `deployer-dev` separado. Cada repositorio declara su intención en `.sdv-deploy.yml`. Una política externa limita el destino y un administrador global aprueba cada digest desde Pipelines. Está deshabilitado por defecto. Consultá la [guía de configuración y recuperación](docs/workers.md).
 
 ## Funcionalidades
 

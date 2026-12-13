@@ -1,6 +1,6 @@
 # Pipelines y compatibilidad con GitLab CI
 
-[Volver al README](../README.md)
+[Volver al README](../README.md) · [Construcción y despliegue aprobados](workers.md)
 
 SDV interpreta un subconjunto de la [sintaxis de GitLab CI](https://docs.gitlab.com/ci/yaml/) con su runner propio. Al actualizar, recreá también el runner para cargar el nuevo protocolo. Ejecutá el siguiente comando desde la raíz con el entorno MySQL correspondiente.
 

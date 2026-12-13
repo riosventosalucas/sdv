@@ -1,0 +1,6 @@
+branch: dev
+environment: dev
+image: imagenes.ejemplo.com/empresa/saas/tienda
+stack: tienda-dev
+test: ["./bin/test"]
+migrations: true

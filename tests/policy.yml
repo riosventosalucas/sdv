@@ -1,0 +1,10 @@
+rules:
+  - scope: equipo/saas/*
+    repository: equipo/saas/demo
+    branch: dev
+    environment: dev
+    image: 127.0.0.1:15086/equipo/saas/demo
+    stack: demo-dev
+    service: web
+    migration: ["/bin/true"]
+    network: demo-dev_backend
