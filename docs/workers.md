@@ -9,7 +9,7 @@ SDV deja los despliegues deshabilitados hasta que el operador configura `SDV_POL
 1. Un push, una fusión o una ejecución manual en la rama indicada lee `.sdv-deploy.yml` del commit. SDV compara el manifiesto con la política central. Una solicitud sin autorización queda en error. Otras ramas con un manifiesto válido continúan con su CI normal.
 2. Si hay trabajos aplicables de `.gitlab-ci.yml` o `.sdv.sh`, el runner existente debe completarlos correctamente. Si no los hay, la construcción se encola directamente.
 3. **builder** recibe un archivo Git del commit, construye el Dockerfile de la raíz, ejecuta la prueba dentro de la imagen sin red y publica solo si pasa. La etiqueta combina SHA e ID de pipeline. El resultado incluye el digest SHA-256 del registry.
-4. En **Pipelines**, un administrador global abre la ejecución, revisa commit, imagen, migraciones y stack y elige **Aprobar despliegue en dev** o **Rechazar**. No hay aprobación por MCP, por el runner ni por el manifiesto.
+4. Por defecto, en **Pipelines**, un administrador global abre la ejecución, revisa commit, imagen, migraciones y stack y elige **Aprobar despliegue en dev** o **Rechazar**. Con `auto_approve: true` en la regla central de dev, SDV aprueba el digest automáticamente. El manifiesto del repo no puede elegir el modo de aprobación.
 5. **deployer-dev** solo recibe trabajos aprobados. SDV revalida la punta de la rama y la política al entregar el trabajo. El worker comprueba su copia de la regla y las etiquetas del servicio. Si hay migraciones ejecuta la imagen por digest con los argumentos definidos por el operador. Solo al terminar correctamente actualiza la imagen del servicio existente con `docker service update`, espera la convergencia y comprueba la referencia final.
 
 El worker actualiza **un servicio de un stack existente**. No crea stacks, no aplica archivos Compose del repo ni acepta órdenes para el host. El único entorno admitido es `dev`, con stacks terminados en `-dev`. La configuración de producción queda fuera de este flujo.
@@ -65,6 +65,21 @@ networks:
 ```
 
 La red para migraciones debe ser una overlay adjuntable del stack con prefijo `<stack>_`. Usá credenciales limitadas a la base de desarrollo. Con `env_secret: true`, montá en el deployer un secreto llamado `<stack>-env` en formato `CLAVE=valor` para `docker run --env-file`. El [override de ejemplo](../examples/deploy/migrations.yml) lo vincula con un Docker Secret externo. Esas variables quedan disponibles para el código de migración y para quien pueda inspeccionar el contenedor. No uses secretos de producción.
+
+### Aprobación automática opcional en dev
+
+En la regla central del repositorio, junto a `environment: dev`, agregá **`auto_approve: true`**. Si se omite o vale `false`, la aprobación sigue siendo manual. No agregues la opción al manifiesto del repositorio. El entorno de producción sigue bloqueado.
+
+Esto autoriza automáticamente todas las ejecuciones válidas de esa regla, incluidas fusiones, reintentos y ejecuciones manuales en la revisión vigente. Otorgá escritura en esa rama únicamente a quienes puedan desplegar en dev. SDV exige que el builder termine la publicación con un digest válido, comprueba la revisión y la política y registra `policy:auto_approve` como aprobador. Si cambia la opción durante un pipeline, generá una nueva ejecución. Una aprobación pendiente no se convierte retroactivamente en automática.
+
+**Para conservar los workers instalados**, dejá intactos su imagen, `SDV_POLICY_FILE` y `SDV_POLICY_NAME`. Las versiones anteriores rechazan claves YAML desconocidas. Copiá el archivo de política completo, agregá la opción solo en la copia para SDV y configurá estas variables en el manager.
+
+```dotenv
+SDV_APP_POLICY_FILE=./.secrets/deploy-policy-app.yml
+SDV_APP_POLICY_NAME=sdv_app_policy_v1
+```
+
+Actualizá la imagen de la app y usá el script `./swarm` actualizado. El archivo [app-policy.yml](../app-policy.yml) monta la copia únicamente en SDV. Las reglas de destino y migración deben coincidir en ambos archivos. Incrementá `SDV_APP_POLICY_NAME` al editar la copia. Con todos los componentes en esta versión, también podés usar una sola política compartida.
 
 ## 3. Imágenes, nodos y secretos
 
@@ -130,4 +145,4 @@ SET j.state='error',d.lease='',d.busy_stack=NULL
 WHERE j.id=@job_id AND j.state IN ('construyendo','desplegando');
 ```
 
-Reiniciá el worker y generá un pipeline nuevo si corresponde. Cada despliegue requiere una nueva aprobación.
+Reiniciá el worker y generá un pipeline nuevo si corresponde. Cada ejecución vuelve a evaluar la política de aprobación.

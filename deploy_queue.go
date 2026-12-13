@@ -103,8 +103,8 @@ func workerHandler(builder, deployer string) http.Handler {
 }
 
 func currentPlan(path string, p releasePlan) bool {
-	_, e := policy.verify(p)
-	return e == nil && heads(path)[p.Manifest.Branch] == p.Revision
+	r, e := policy.verify(p)
+	return e == nil && r.AutoApprove == p.AutoApprove && (!p.AutoApprove || r.Environment == "dev") && heads(path)[p.Manifest.Branch] == p.Revision
 }
 func claimRelease(role string) (*assignment, error) {
 	ready, active := "construir", "construyendo"
@@ -164,13 +164,37 @@ func finishRelease(role string, r completion) bool {
 	if !serviceName.MatchString(r.Stage) {
 		return false
 	}
+	approver := ""
+	if role == builderRole && r.OK {
+		if r.Stage != "push" {
+			return false
+		}
+		var path string
+		var body []byte
+		var plan releasePlan
+		if db.QueryRow("SELECT j.path,d.plan FROM jobs j JOIN deployments d ON d.job=j.id WHERE j.id=? AND j.state=? AND d.lease=?", r.ID, active, r.Lease).Scan(&path, &body) != nil || json.Unmarshal(body, &plan) != nil {
+			return false
+		}
+		if !currentPlan(path, plan) {
+			state = "cancelado"
+		} else if plan.AutoApprove && plan.Manifest.Environment == "dev" {
+			state = "aprobado"
+			approver = "policy:auto_approve"
+		}
+	}
 	msg := fmt.Sprintf("\n%s · %s · %s", role, r.Stage, state)
 	if role == builderRole && r.OK {
 		msg += " · " + r.Digest
+		if approver != "" {
+			msg += "\nAprobación automática por política de dev."
+		}
+		if state == "cancelado" {
+			msg += "\nRevisión o política desactualizada."
+		}
 	}
 	res, e := db.Exec(`UPDATE jobs j JOIN deployments d ON d.job=j.id
- SET j.state=?,j.output=CONCAT(j.output,?),d.digest=IF(?,?,d.digest),d.busy_stack=NULL,d.lease=''
- WHERE j.id=? AND j.state=? AND d.lease=?`, state, msg, role == builderRole, r.Digest, r.ID, active, r.Lease)
+ SET j.state=?,j.output=CONCAT(j.output,?),d.digest=IF(?,?,d.digest),d.approver=IF(?,?,d.approver),d.busy_stack=NULL,d.lease=''
+ WHERE j.id=? AND j.state=? AND d.lease=?`, state, msg, role == builderRole, r.Digest, role == builderRole, approver, r.ID, active, r.Lease)
 	if e != nil {
 		log.Print(e)
 		return false
@@ -179,7 +203,7 @@ func finishRelease(role string, r completion) bool {
 	return n > 0
 }
 
-// Solo una cuenta humana con rol global puede aprobar la revisión y el digest que vio.
+// Las decisiones manuales requieren una cuenta global y el digest revisado.
 func decideRelease(r *http.Request, user string) string {
 	f := r.PostFormValue
 	id, err := strconv.ParseInt(f("id"), 10, 64)

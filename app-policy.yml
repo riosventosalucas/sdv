@@ -1,0 +1,12 @@
+version: "3.8"
+services:
+  app:
+    environment:
+      SDV_DEPLOY_POLICY: /etc/sdv-app-policy.yml
+    configs:
+      - source: app_deploy_policy
+        target: /etc/sdv-app-policy.yml
+configs:
+  app_deploy_policy:
+    name: ${SDV_APP_POLICY_NAME:-sdv_app_policy_v1}
+    file: ${SDV_APP_POLICY_FILE:?Falta SDV_APP_POLICY_FILE}

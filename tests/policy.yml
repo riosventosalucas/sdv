@@ -8,3 +8,13 @@ rules:
     service: web
     migration: ["/bin/true"]
     network: demo-dev_backend
+  - scope: equipo/saas/*
+    repository: equipo/saas/barberia
+    branch: dev
+    environment: dev
+    auto_approve: true
+    image: 127.0.0.1:15086/equipo/saas/barberia
+    stack: barberia-dev
+    service: web
+    migration: ["/bin/true"]
+    network: barberia-dev_backend

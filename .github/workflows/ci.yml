@@ -62,6 +62,7 @@ jobs:
           SDV_WORKERS_OVERRIDE: examples/deploy/migrations.yml
         run: |
           MYSQL_ADDR=db.example.org:3306 ./swarm config >/dev/null
+          MYSQL_ADDR=db.example.org:3306 SDV_APP_POLICY_FILE=tests/policy.yml ./swarm config >/dev/null
           docker build -f Dockerfile.worker --build-arg SDV_IMAGE=sdv:test -t sdv:worker-test .
           trap 'docker compose -f compose.yaml -f tests/workers.yml --profile "*" down -v' EXIT
           mkdir -p .secrets

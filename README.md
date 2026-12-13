@@ -75,7 +75,7 @@ Para un proyecto existente sin repositorio propio usá **Activar repositorio Git
 
 ## Despliegues en desarrollo
 
-SDV permite construir, probar y publicar imágenes con un worker `builder` y actualizar servicios de Swarm con un `deployer-dev` separado. Cada repositorio declara su intención en `.sdv-deploy.yml`. Una política externa limita el destino y un administrador global aprueba cada digest desde Pipelines. Está deshabilitado por defecto. Consultá la [guía de configuración y recuperación](docs/workers.md).
+SDV permite construir, probar y publicar imágenes con un worker `builder` y actualizar servicios de Swarm con un `deployer-dev` separado. Cada repositorio declara su intención en `.sdv-deploy.yml`. Una política externa limita el destino. Por defecto un administrador global aprueba cada digest desde Pipelines. En dev se puede habilitar la aprobación automática por regla con `auto_approve: true`. Está deshabilitado por defecto. Consultá la [guía de configuración y recuperación](docs/workers.md).
 
 ## Funcionalidades
 

@@ -35,13 +35,16 @@ type target struct {
 	Migration   []string
 	Network     string
 	EnvSecret   bool `yaml:"env_secret"`
+	// Decisión exclusiva de SDV. No cambia el hash que verifican los workers.
+	AutoApprove bool `yaml:"auto_approve" json:"-"`
 }
 type deployPolicy struct{ Rules []target }
 type releasePlan struct {
-	Repository string
-	Revision   string
-	Manifest   manifest
-	PolicyHash string
+	Repository  string
+	Revision    string
+	Manifest    manifest
+	PolicyHash  string
+	AutoApprove bool `json:",omitempty"`
 }
 
 var policy deployPolicy
@@ -148,7 +151,7 @@ func (p deployPolicy) parse(data []byte, repo, branch, rev string) (*releasePlan
 	if e != nil {
 		return nil, e
 	}
-	return &releasePlan{repo, rev, m, r.hash()}, nil
+	return &releasePlan{Repository: repo, Revision: rev, Manifest: m, PolicyHash: r.hash(), AutoApprove: r.AutoApprove}, nil
 }
 func deploymentFor(path, branch, rev string) (*releasePlan, error) {
 	if len(policy.Rules) == 0 {

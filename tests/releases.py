@@ -124,6 +124,40 @@ done = dict(ID=job, Lease=task["Lease"], Stage="verify", OK=True)
 post(deploy + "finish", builder, done, 404)
 post(deploy + "finish", deployer, done, 204)
 assert pipeline(job) == "correcto"
+# La política automática solo corresponde a este repositorio de prueba.
+if not os.getenv("TEST_BUILDER"):
+    auto_repo = "equipo/saas/barberia"
+    api("create_project", parent="equipo/saas", name="barberia")
+    base_commit = api("commit_files", app=auto_repo, branch="main", expected_head="", message="init",
+                      changes=[file(".sdv-deploy.yml", manifest.replace("demo", "barberia"))])
+    api("create_branch", app=auto_repo, branch="dev", **{"from": "main"})
+    auto = api("commit_files", app=auto_repo, branch="dev", expected_head=base_commit["sha"],
+               message="test", changes=[file(".gitlab-ci.yml", "test:\n  script: echo ok\n")])
+    aid = auto["pipeline_id"]
+    post(build + "next", builder, status=204)
+    assert int(post("/ci/next", runner)) == aid
+    post("/ci/result?id=%d&ok=1" % aid, runner)
+    current = json.loads(post(build + "next", builder))
+    assert current["ID"] == aid
+    receipt = dict(result, ID=aid, Lease=current["Lease"])
+    post(build + "finish", builder, dict(receipt, Stage="test"), 409)
+    post(build + "finish", builder, dict(receipt, Digest="bad"), 409)
+    post(deploy + "next", deployer, status=204)
+    post(build + "finish", builder, receipt, 204)
+    audit = api("get_pipeline_log", app=auto_repo, id=aid)
+    assert audit["status"] == "aprobado" and "automática" in audit["log"]
+    approved = json.loads(post(deploy + "next", deployer))
+    assert approved["ID"] == aid and approved["Digest"] == receipt["Digest"]
+    assert approved["Plan"]["Manifest"]["Stack"] == "barberia-dev"
+    post(deploy + "finish", deployer, dict(done, ID=aid, Lease=approved["Lease"]), 204)
+    failed = api("retry_pipeline", app=auto_repo, id=aid)["id"]
+    assert int(post("/ci/next", runner)) == failed
+    post("/ci/result?id=%d&ok=1" % failed, runner)
+    current = json.loads(post(build + "next", builder))
+    post(build + "finish", builder, dict(receipt, ID=failed, Lease=current["Lease"], OK=False), 204)
+    assert api("get_pipeline_log", app=auto_repo, id=failed)["status"] == "error"
+    post(deploy + "next", deployer, status=204)
+    print("OK: aprobación automática dev y rechazo de builds inválidos")
 # Una aprobación anterior no autoriza desplegar si la rama avanzó.
 old = api("retry_pipeline", app=repo, id=job)["id"]
 assert int(post("/ci/next", runner)) == old

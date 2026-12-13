@@ -136,3 +136,23 @@ func TestDeployer(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoApprovalIsServerOnly(t *testing.T) {
+	p, plan := deployFixture(t)
+	if plan.AutoApprove {
+		t.Fatal("la aprobación manual debe ser el valor predeterminado")
+	}
+	raw, _ := os.ReadFile("examples/deploy/.sdv-deploy.yml")
+	if _, e := p.parse(append(raw, []byte("auto_approve: true\n")...), plan.Repository, "dev", plan.Revision); e == nil {
+		t.Fatal("el repo no puede autoaprobarse")
+	}
+	p.Rules[0].AutoApprove = true
+	auto, e := p.parse(raw, plan.Repository, "dev", plan.Revision)
+	if e != nil || !auto.AutoApprove || auto.PolicyHash != plan.PolicyHash {
+		t.Fatal("la política no debe cambiar el hash del worker", e)
+	}
+	p.Rules[0].Environment = "production"
+	if p.Rules[0].valid() {
+		t.Fatal("producción no está admitida")
+	}
+}
