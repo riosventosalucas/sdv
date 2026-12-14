@@ -85,7 +85,7 @@ func loadPolicy(file string) (deployPolicy, error) {
 	return p, nil
 }
 func (r target) valid() bool {
-	if r.Environment != "dev" || !slug.MatchString(r.Stack) || !strings.HasSuffix(r.Stack, "-dev") || !serviceName.MatchString(r.Service) || !deployBranch.MatchString(r.Branch) {
+	if r.Environment != "dev" || !slug.MatchString(r.Stack) || !serviceName.MatchString(r.Service) || !deployBranch.MatchString(r.Branch) {
 		return false
 	}
 	if len(r.Repository) > 512 || !strings.Contains(r.Repository, "/") {

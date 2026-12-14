@@ -60,9 +60,10 @@ func TestDeployPolicy(t *testing.T) {
 		t.Fatal("producción")
 	}
 	r = p.Rules[0]
-	r.Stack = "tienda-prod"
+	r.Stack = "tienda/otra"
+	r.Network = r.Stack + "_backend"
 	if r.valid() {
-		t.Fatal("stack ajeno a dev")
+		t.Fatal("nombre de stack inválido")
 	}
 	p.Rules[0].Service = "otro"
 	if _, e := p.verify(plan); e == nil {
@@ -70,9 +71,29 @@ func TestDeployPolicy(t *testing.T) {
 	}
 }
 
+func TestStackWithoutSuffix(t *testing.T) {
+	p, plan := deployFixture(t)
+	r := &p.Rules[0]
+	r.Stack = "familiero"
+	r.Network = "familiero_backend"
+	plan.Manifest.Stack = r.Stack
+	plan.PolicyHash = r.hash()
+	if _, err := p.verify(plan); err != nil {
+		t.Fatal(err)
+	}
+	plan.Manifest.Stack = "familiero-dev"
+	if _, err := p.verify(plan); err == nil {
+		t.Fatal("se aceptó un stack distinto del autorizado")
+	}
+}
+
 func TestDeployer(t *testing.T) {
 	p, plan := deployFixture(t)
 	target := p.Rules[0]
+	target.Stack = "tienda"
+	target.Network = "tienda_backend"
+	plan.Manifest.Stack = target.Stack
+	plan.PolicyHash = target.hash()
 	job := assignment{ID: 13, Plan: plan, Digest: "sha256:" + strings.Repeat("c", 64)}
 	pinned := target.Image + "@" + job.Digest
 	for _, fail := range []string{"", "inspect", "migration", "update", "verify"} {
@@ -87,7 +108,7 @@ func TestDeployer(t *testing.T) {
 					}
 					steps = append(steps, "pull")
 				case "run":
-					if !slices.Contains(args, pinned) || !slices.Contains(args, "/run/secrets/tienda-dev-env") || !slices.Contains(args, target.Network) || !slices.Contains(args, "./bin/migrate") || slices.Contains(args, "/var/run/docker.sock") {
+					if !slices.Contains(args, pinned) || !slices.Contains(args, "/run/secrets/tienda-env") || !slices.Contains(args, target.Network) || !slices.Contains(args, "./bin/migrate") || slices.Contains(args, "/var/run/docker.sock") {
 						t.Fatal(args)
 					}
 					steps = append(steps, "migration")
@@ -95,7 +116,7 @@ func TestDeployer(t *testing.T) {
 						return "", errors.New("migration failed")
 					}
 				case "service":
-					if args[len(args)-1] != "tienda-dev_web" {
+					if args[len(args)-1] != "tienda_web" {
 						t.Fatal(args)
 					}
 					if args[1] == "update" {
@@ -111,7 +132,7 @@ func TestDeployer(t *testing.T) {
 						if fail == "inspect" {
 							return "{}", nil
 						}
-						return `{"com.docker.stack.namespace":"tienda-dev","sdv.environment":"dev","sdv.repository":"empresa/saas/tienda"}`, nil
+						return `{"com.docker.stack.namespace":"tienda","sdv.environment":"dev","sdv.repository":"empresa/saas/tienda"}`, nil
 					} else {
 						steps = append(steps, "verify")
 						if fail == "verify" {
@@ -154,5 +175,24 @@ func TestAutoApprovalIsServerOnly(t *testing.T) {
 	p.Rules[0].Environment = "production"
 	if p.Rules[0].valid() {
 		t.Fatal("producción no está admitida")
+	}
+}
+
+func TestDeployerRejectsMismatchedLabels(t *testing.T) {
+	p, plan := deployFixture(t)
+	for _, labels := range []string{
+		`{"com.docker.stack.namespace":"otro","sdv.environment":"dev","sdv.repository":"empresa/saas/tienda"}`,
+		`{"com.docker.stack.namespace":"tienda-dev","sdv.environment":"prod","sdv.repository":"empresa/saas/tienda"}`,
+		`{"com.docker.stack.namespace":"tienda-dev","sdv.environment":"dev","sdv.repository":"empresa/saas/otro"}`,
+	} {
+		w := releaseWorker{role: deployRole, docker: func(_ context.Context, _ io.Reader, args ...string) (string, error) {
+			if args[0] != "service" || args[1] != "inspect" {
+				t.Fatalf("acción inesperada: %v", args)
+			}
+			return labels, nil
+		}}
+		if w.deploy(context.Background(), assignment{Plan: plan}, p.Rules[0], &completion{}) {
+			t.Fatal("se aceptaron etiquetas incompatibles")
+		}
 	}
 }

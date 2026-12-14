@@ -129,7 +129,7 @@ if not os.getenv("TEST_BUILDER"):
     auto_repo = "equipo/saas/barberia"
     api("create_project", parent="equipo/saas", name="barberia")
     base_commit = api("commit_files", app=auto_repo, branch="main", expected_head="", message="init",
-                      changes=[file(".sdv-deploy.yml", manifest.replace("demo", "barberia"))])
+                      changes=[file(".sdv-deploy.yml", manifest.replace("demo-dev", "barberia").replace("/demo", "/barberia"))])
     api("create_branch", app=auto_repo, branch="dev", **{"from": "main"})
     auto = api("commit_files", app=auto_repo, branch="dev", expected_head=base_commit["sha"],
                message="test", changes=[file(".gitlab-ci.yml", "test:\n  script: echo ok\n")])
@@ -148,7 +148,7 @@ if not os.getenv("TEST_BUILDER"):
     assert audit["status"] == "aprobado" and "automática" in audit["log"]
     approved = json.loads(post(deploy + "next", deployer))
     assert approved["ID"] == aid and approved["Digest"] == receipt["Digest"]
-    assert approved["Plan"]["Manifest"]["Stack"] == "barberia-dev"
+    assert approved["Plan"]["Manifest"]["Stack"] == "barberia"
     post(deploy + "finish", deployer, dict(done, ID=aid, Lease=approved["Lease"]), 204)
     failed = api("retry_pipeline", app=auto_repo, id=aid)["id"]
     assert int(post("/ci/next", runner)) == failed

@@ -12,7 +12,9 @@ SDV deja los despliegues deshabilitados hasta que el operador configura `SDV_POL
 4. Por defecto, en **Pipelines**, un administrador global abre la ejecución, revisa commit, imagen, migraciones y stack y elige **Aprobar despliegue en dev** o **Rechazar**. Con `auto_approve: true` en la regla central de dev, SDV aprueba el digest automáticamente. El manifiesto del repo no puede elegir el modo de aprobación.
 5. **deployer-dev** solo recibe trabajos aprobados. SDV revalida la punta de la rama y la política al entregar el trabajo. El worker comprueba su copia de la regla y las etiquetas del servicio. Si hay migraciones ejecuta la imagen por digest con los argumentos definidos por el operador. Solo al terminar correctamente actualiza la imagen del servicio existente con `docker service update`, espera la convergencia y comprueba la referencia final.
 
-El worker actualiza **un servicio de un stack existente**. No crea stacks, no aplica archivos Compose del repo ni acepta órdenes para el host. El único entorno admitido es `dev`, con stacks terminados en `-dev`. La configuración de producción queda fuera de este flujo.
+El worker actualiza **un servicio de un stack existente**. No crea stacks, no aplica archivos Compose del repo ni acepta órdenes para el host. El único entorno admitido es `dev`. El nombre del stack debe coincidir exactamente con la política y el manifiesto. Puede llevar o no el sufijo `-dev`. El deployer verifica el namespace de Swarm y las etiquetas `sdv.environment=dev` y `sdv.repository` antes de ejecutar migraciones o actualizar el servicio.
+
+Si el stack ya existe, conservá su nombre, su volumen y su upstream. Para usar un stack sin sufijo, actualizá la app y las imágenes de **builder** y **deployer-dev** antes de cargar la regla. Las versiones anteriores de los tres componentes exigen el sufijo al leer la política. El runner de CI no requiere cambios.
 
 ## 1. Manifiesto del repositorio
 

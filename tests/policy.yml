@@ -14,7 +14,7 @@ rules:
     environment: dev
     auto_approve: true
     image: 127.0.0.1:15086/equipo/saas/barberia
-    stack: barberia-dev
+    stack: barberia
     service: web
     migration: ["/bin/true"]
-    network: barberia-dev_backend
+    network: barberia_backend
