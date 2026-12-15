@@ -37,6 +37,8 @@ type Entry struct {
 	Folder     bool
 }
 type Repository struct {
+	Author                string
+	Last                  map[string]Commit
 	Readme                template.HTML
 	Commits               []Commit
 	Files                 []Entry
@@ -50,11 +52,14 @@ func repository(storage, path, rev string) Repository {
 	if rev == "" {
 		return repo
 	}
-	log := git(storage, "log", "-20", "--format=%h%x09%cs%x09%s", rev)
+	log := git(storage, "log", "-20", "--format=%h%x09%cs%x09%an%x09%s", rev)
 	for _, line := range strings.Split(log, "\n") {
-		parts := strings.SplitN(line, "\t", 3)
-		if len(parts) == 3 {
-			repo.Commits = append(repo.Commits, Commit{parts[0], parts[1], parts[2]})
+		parts := strings.SplitN(line, "\t", 4)
+		if len(parts) == 4 {
+			if len(repo.Commits) == 0 {
+				repo.Author = parts[2]
+			}
+			repo.Commits = append(repo.Commits, Commit{parts[0], parts[1], parts[3]})
 		}
 	}
 	if len(repo.Commits) == 0 {

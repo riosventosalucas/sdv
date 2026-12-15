@@ -8,7 +8,7 @@ one('#reveal')?.addEventListener('click', e => {
   e.currentTarget.setAttribute('aria-pressed', field.type === 'text');
 });
 if (main) {
-  const add = one('.add');
+  const add = one('.add, .clone-menu');
   const crumb = one('.crumb');
   crumb.scrollLeft = crumb.scrollWidth;
   function readSetting(key) {
@@ -35,7 +35,7 @@ if (main) {
     branches.forEach(el => el.open = open);
   };
   document.addEventListener('click', e => {
-    if (add && !add.contains(e.target)) add.open = false;
+    if (add && (!add.contains(e.target) || e.target.closest("[data-copy]"))) add.open = false;
     if (!account.contains(e.target)) account.open = false;
     if (e.target.matches('dialog')) {
       const box = e.target.getBoundingClientRect();
@@ -86,7 +86,7 @@ if (main) {
     const entries = all(selector);
     input.oninput = () => {
       const term = input.value.trim().toLowerCase();
-      entries.forEach(el => el.hidden = !el.textContent.toLowerCase().includes(term));
+      entries.forEach(el => el.hidden = !(el.dataset.filename ?? el.textContent).toLowerCase().includes(term));
       placeholder.hidden = entries.some(el => !el.hidden);
       if (input.id === 'filter') {
         all('.section').forEach(el => el.hidden = !!term && !el.querySelector('.entry:not([hidden])'));

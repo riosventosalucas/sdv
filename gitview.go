@@ -102,6 +102,9 @@ func (p *Page) gitPage(r *http.Request) {
 	}
 	if p.Tab == "" || p.Tab == "commits" {
 		p.Repo = repository(path, q.Get("file"), refs[p.Branch])
+		if p.Tab == "" && len(p.Repo.Files) > 0 {
+			p.Repo.loadHistory(r.Context(), path, refs[p.Branch])
+		}
 		return
 	}
 	if p.Tab != "compare" && p.Tab != "mrs" {

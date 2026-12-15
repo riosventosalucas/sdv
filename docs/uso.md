@@ -8,6 +8,8 @@ En **Inicio** podés entrar al código, copiar la URL de Git y marcar repositori
 
 Abrí la búsqueda con **Ctrl K**, **⌘ K** o **/**. Escribí parte de la ruta, elegí el resultado con las flechas y presioná **Enter**. Dentro del repositorio podés filtrar los archivos de la carpeta actual.
 
+En el repositorio, **Código** permite copiar los comandos de clonación por HTTP(S) o SSH. El mensaje y la fecha de cada fila abren el diff del último cambio encontrado en la rama. En pantallas chicas tocá la fecha. Si la búsqueda en el historial supera los 750 ms o 4 MiB, las filas pendientes muestran un guion.
+
 **Pipelines** y **Merge requests** en la barra lateral muestran hasta 50 registros recientes de los repositorios a los que tenés acceso. Seleccioná un registro para abrir el detalle en su repositorio.
 
 ## Grupos, proyectos y aplicaciones

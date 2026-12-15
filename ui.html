@@ -147,6 +147,8 @@
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
 <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16l-4-4m14 4V4l4 4"/></symbol>
 <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M5 19V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12v-4M9 7h6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 6a2 2 0 0 1 2-2h6l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/></symbol>
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5"/></symbol>
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h18l-6-6m6 6-6 6"/></symbol>
 <symbol id="i-panel" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16"/></symbol>
@@ -186,6 +188,13 @@
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{if .Home}}{{template "homePanel" .}}{{else}}
 {{with .Current}}
+{{if and .HasRepo (not $.Tab)}}
+<section class="repo-heading">
+{{template "i" "book"}}<h1>{{range $.Crumbs}}<a href="/?p={{.Path}}">{{.Name}}</a><span>/</span>{{end}}{{.Name}}</h1>
+<span class="private">{{template "i" "lock"}}Privado</span>
+<span class="role">{{.Kind}} · {{roleName .Level}}</span>
+</section>
+{{else}}
 <section class="heading">
 <div class="tile hero {{template "kind" .}}">{{template "symbol" .}}</div>
 <div class="grow">
@@ -200,7 +209,7 @@
 <div class="actions"><button type="button" data-close>Cancelar</button><button class="primary" name="action" value="enableRepo">Activar repositorio</button></div></form></dialog>{{end}}
 <button class="primary" data-open="app">{{template "i" "plus"}}Nueva aplicación</button>
 {{else if .IsGroup}}<button data-open="group">{{template "i" "plus"}}Subgrupo</button><button class="primary" data-open="project">{{template "i" "plus"}}Nuevo proyecto</button>
-{{end}}{{end}}{{if and (not .Path) (or (eq $.Tab "groups") (eq $.Tab "projects") (eq $.Tab "apps"))}}{{template "add" $}}{{end}}</section>
+{{end}}{{end}}{{if and (not .Path) (or (eq $.Tab "groups") (eq $.Tab "projects") (eq $.Tab "apps"))}}{{template "add" $}}{{end}}</section>{{end}}
 {{if .Path}}<nav class="tabs">
 <a href="/?p={{.Path}}&branch={{$.Branch}}" {{if not $.Tab}}aria-current="page"{{end}}>{{if .HasRepo}}{{template "i" "app"}}Repositorio{{else if .IsProject}}{{template "i" "app"}}Aplicaciones <span class="count">{{len .Children}}</span>{{else}}{{template "i" "group"}}Contenido <span class="count">{{len .Children}}</span>{{end}}</a>
 {{if .HasRepo}}<a href="/?p={{.Path}}&tab=commits&branch={{$.Branch}}" {{if eq $.Tab "commits"}}aria-current="page"{{end}}>{{template "i" "clock"}}Commits</a>
@@ -210,11 +219,18 @@
 {{if .HasRepo}}<a href="/?p={{.Path}}&tab=images" {{if eq $.Tab "images"}}aria-current="page"{{end}}>{{template "i" "box"}}Imágenes Docker</a>{{end}}
 {{if and .IsProject .HasRepo (or .Children (eq .Level 3))}}<a href="/?p={{.Path}}&tab=applications" {{if eq $.Tab "applications"}}aria-current="page"{{end}}>{{template "i" "app"}}Aplicaciones <span class="count">{{len .Children}}</span></a>{{end}}
 {{if eq .Level 3}}<a href="/?p={{.Path}}&tab=members" {{if eq $.Tab "members"}}aria-current="page"{{end}}>{{template "i" "users"}}Miembros</a>{{end}}</nav>{{end}}
-{{if and .HasRepo $.Branches (or (not $.Tab) (eq $.Tab "commits"))}}
-<div class="repo-controls"><form class="branch-picker" method="get">{{template "i" "logo"}}<input type="hidden" name="p" value="{{.Path}}"><input type="hidden" name="tab" value="{{$.Tab}}">
+{{if and .HasRepo (or (not $.Tab) (eq $.Tab "commits"))}}
+<div class="repo-controls">{{if $.Branches}}<form class="branch-picker" method="get">{{template "i" "logo"}}<input type="hidden" name="p" value="{{.Path}}"><input type="hidden" name="tab" value="{{$.Tab}}">
 <select name="branch" aria-label="Seleccionar rama">{{range $.Branches}}<option {{if eq $.Branch .}}selected{{end}}>{{.}}</option>{{end}}</select>
-<noscript><button>Ver rama</button></noscript></form>
-{{if and (not $.Tab) $.Repo.Files}}<label class="filter">{{template "i" "search"}}<input type="search" id="files" aria-label="Filtrar esta carpeta" placeholder="Filtrar esta carpeta"></label>{{end}}</div>{{end}}
+<noscript><button>Ver rama</button></noscript></form>{{end}}
+{{if not $.Tab}}
+{{if $.Branches}}<span class="branch-count">{{len $.Branches}} {{if eq (len $.Branches) 1}}rama{{else}}ramas{{end}}</span>{{end}}
+{{if $.Repo.Files}}<label class="filter">{{template "i" "search"}}<input type="search" id="files" aria-label="Filtrar esta carpeta" placeholder="Filtrar…"></label>{{end}}
+<details class="clone-menu"><summary>{{template "i" "app"}}Código {{template "i" "down"}}</summary>
+<div class="dropdown"><b>Clonar repositorio</b>
+<button data-copy="git clone {{$.Origin}}/{{.Storage}}.git"><span>HTTP(S)<small>{{$.Origin}}/{{.Storage}}.git</small></span>{{template "i" "copy"}}</button>
+<button data-copy="git clone {{$.SSH}}{{.Storage}}.git"><span>SSH<small>{{$.SSH}}{{.Storage}}.git</small></span>{{template "i" "copy"}}</button>
+</div></details>{{end}}</div>{{end}}
 {{if and (not .Path) (or (eq $.Tab "pipelines") (eq $.Tab "reviews"))}}
 <label class="filter activity-filter">{{template "i" "search"}}<input type="search" id="activity" placeholder="Filtrar por nombre, ruta o estado" aria-label="Filtrar actividad"></label>
 <div class="card activity">{{if eq $.Tab "pipelines"}}{{template "runs" $}}{{else}}{{template "inbox" $}}{{end}}<p class="empty" id="no-activity" hidden>Sin resultados.</p></div>
@@ -232,8 +248,13 @@
 {{else if eq $.Tab "commits"}}<h2>Últimos commits en {{$.Branch}}</h2><div class="box">{{range $.Repo.Commits}}<a class="line" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}"><code>{{.Hash}}</code><b class="grow">{{.Message}}</b><small>{{.Date}}</small>›</a>{{else}}<div class="empty">Todavía no hay commits.</div>{{end}}</div>
 {{else if and .HasRepo (ne $.Tab "applications")}}
 
-<div class="box">
-{{with $.Repo}}{{if .Commits}}{{with index .Commits 0}}<div class="line latest"><code>{{.Hash}}</code><b class="grow">{{.Message}}</b><small>{{.Date}}</small></div>{{end}}
+<div class="box repo-browser">
+{{with $.Repo}}{{if .Commits}}{{with index .Commits 0}}
+<div class="tip"><span class="avatar">{{initial $.Repo.Author}}</span><b>{{$.Repo.Author}}</b>
+<a class="grow" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}">{{.Message}}</a>
+<a class="hash" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}"><code>{{.Hash}}</code></a>
+<span class="tip-date">{{.Date}}</span>
+<a class="history" href="/?p={{$.Current.Path}}&tab=commits&branch={{$.Branch}}">{{template "i" "clock"}}Historial</a></div>{{end}}
 {{if .IsFile}}
 {{if .Readme}}<section class="box readme"><div class="line latest">Vista previa · {{.Path}}</div><article>{{.Readme}}</article></section>{{end}}
 <section id="viewer">
@@ -252,8 +273,13 @@
   {{end}}
 </section>
 {{else}}
-{{if .Path}}<a class="line" href="/?p={{$.Current.Path}}&branch={{$.Branch}}&file={{.Parent}}">← Volver · {{.Path}}</a>{{end}}
-{{range .Files}}<a class="line file-entry" href="/?p={{$.Current.Path}}&branch={{$.Branch}}&file={{.Path}}">{{if .Folder}}{{template "i" "group"}}{{else}}{{template "i" "file"}}{{end}}{{.Name}}</a>{{else}}<div class="empty">Sin archivos visibles.</div>{{end}}<div id="no-files" class="empty" hidden>Sin resultados en esta carpeta.</div>{{end}}
+{{if .Path}}<a class="parent-link" href="/?p={{$.Current.Path}}&branch={{$.Branch}}&file={{.Parent}}">{{template "i" "arrow"}} Volver · {{.Path}}</a>{{end}}
+<div class="file-head"><span>Nombre</span><span>Último commit</span><span>Último cambio</span></div>
+{{range .Files}}<div class="file-entry" data-filename="{{.Name}}">
+<a class="filename" href="/?p={{$.Current.Path}}&branch={{$.Branch}}&file={{.Path}}">{{if .Folder}}{{template "i" "folder"}}{{else}}{{template "i" "file"}}{{end}}<span>{{.Name}}</span></a>
+{{with index $.Repo.Last .Name}}<a class="file-message" title="{{.Hash}} · {{.Message}}" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}">{{.Message}}</a><a class="file-date" href="/?p={{$.Current.Path}}&tab=compare&commit={{.Hash}}&branch={{$.Branch}}" title="{{.Message}}">{{.Date}}</a>
+{{else}}<span class="file-message">—</span><span>—</span>{{end}}</div>
+{{else}}<div class="empty">Sin archivos visibles.</div>{{end}}<div id="no-files" class="empty" hidden>Sin resultados en esta carpeta.</div>{{end}}
 {{else}}<div class="empty">Repositorio vacío. Subí tu primer commit a main.</div><pre>git remote add origin {{$.Origin}}/{{$.Current.Storage}}.git
 git push -u origin main</pre>{{end}}{{end}}</div>
 {{if and $.Repo.Readme (not $.Repo.IsFile)}}<section class="box readme"><div class="line latest">{{template "i" "file"}} README.md</div><article>{{$.Repo.Readme}}</article></section>{{end}}

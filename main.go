@@ -42,7 +42,7 @@ var view = template.Must(template.New("page").Funcs(template.FuncMap{
 		if len(s) == 0 {
 			return ""
 		}
-		return strings.ToUpper(s[:1])
+		return strings.ToUpper(string([]rune(s)[0]))
 	},
 	"registryHost": func() string { return registryHost },
 	"roleName":     func(n int) string { return []string{"", "Lectura", "Escritura", "Administración"}[n] },
