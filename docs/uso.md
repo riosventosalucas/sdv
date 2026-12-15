@@ -2,6 +2,14 @@
 
 [Volver al README](../README.md)
 
+## Navegación rápida
+
+En **Inicio** podés entrar al código, copiar la URL de Git y marcar repositorios con la estrella. Los favoritos y el estado de la barra lateral se guardan por usuario en el navegador. Desde **Nuevo** podés elegir el grupo o proyecto de destino según tus permisos.
+
+Abrí la búsqueda con **Ctrl K**, **⌘ K** o **/**. Escribí parte de la ruta, elegí el resultado con las flechas y presioná **Enter**. Dentro del repositorio podés filtrar los archivos de la carpeta actual.
+
+**Pipelines** y **Merge requests** en la barra lateral muestran hasta 50 registros recientes de los repositorios a los que tenés acceso. Seleccioná un registro para abrir el detalle en su repositorio.
+
 ## Grupos, proyectos y aplicaciones
 
 Creá grupos desde Inicio. Entrá a un grupo para crear un subgrupo o proyecto. En **Nuevo proyecto** se selecciona **Con repositorio Git propio** por defecto. Por ejemplo, el proyecto `empresa/desarrollo/portal` se clona como `empresa/desarrollo/portal.git`. Ya podés subir código ahí.

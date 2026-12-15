@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -10,11 +12,23 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed ui.css ui.js highlight.min.js
+//go:embed ui.css ui.js highlight.min.js logo.svg inter.woff2 Inter-LICENSE.txt
 var assets embed.FS
+
+// Calculate validators once so navigating between server-rendered pages reuses assets.
+var assetTags = func() map[string]string {
+	tags := map[string]string{}
+	files, _ := assets.ReadDir(".")
+	for _, file := range files {
+		data, _ := assets.ReadFile(file.Name())
+		tags["/"+file.Name()] = fmt.Sprintf(`"%x"`, sha256.Sum256(data))
+	}
+	return tags
+}()
 
 func static(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", assetTags[r.URL.Path])
 	http.FileServer(http.FS(assets)).ServeHTTP(w, r)
 }
 

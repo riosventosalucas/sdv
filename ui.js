@@ -2,11 +2,31 @@
 const one = s => document.querySelector(s);
 const all = s => [...document.querySelectorAll(s)];
 const main = one('.workspace');
+one('#reveal')?.addEventListener('click', e => {
+  const field = one('.secret input');
+  field.type = field.type === 'password' ? 'text' : 'password';
+  e.currentTarget.setAttribute('aria-pressed', field.type === 'text');
+});
 if (main) {
+  const add = one('.add');
+  const crumb = one('.crumb');
+  crumb.scrollLeft = crumb.scrollWidth;
+  function readSetting(key) {
+    try { return localStorage.getItem('sdv:'+main.dataset.user+':'+key); }
+    catch { return null; }
+  }
+  function saveSetting(key, value) {
+    try { localStorage.setItem('sdv:'+main.dataset.user+':'+key,value); }
+    catch { toast('El navegador no pudo guardar la preferencia'); }
+  }
   const account = one('.user');
   const search = one('#search');
   const mobile = matchMedia('(max-width:900px)');
-  one('#menu').onclick = () => document.body.classList.toggle(mobile.matches ? 'expanded' : 'compact');
+  if (readSetting('compact') === 'true') document.body.classList.add('compact');
+  one('#menu').onclick = () => {
+    const active = document.body.classList.toggle(mobile.matches ? 'expanded' : 'compact');
+    if (!mobile.matches) saveSetting('compact',active);
+  };
   const hideNav = () => document.body.classList.remove('expanded');
   one('.shade').onclick = hideNav;
   one('#collapse').onclick = () => {
@@ -15,6 +35,7 @@ if (main) {
     branches.forEach(el => el.open = open);
   };
   document.addEventListener('click', e => {
+    if (add && !add.contains(e.target)) add.open = false;
     if (!account.contains(e.target)) account.open = false;
     if (e.target.matches('dialog')) {
       const box = e.target.getBoundingClientRect();
@@ -22,11 +43,13 @@ if (main) {
     }
   });
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !one('dialog[open]')) {
+    const shortcut = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
+    const slash = e.key === '/' && !e.target.matches('input,textarea,select,[contenteditable]');
+    if ((shortcut || slash) && !one('dialog[open]')) {
       e.preventDefault();
-      search.showModal();
+      one('.finder').click();
     }
-    if (e.key === 'Escape') { account.open = false; hideNav(); }
+    if (e.key === 'Escape') { account.open = false; if (add) add.open = false; hideNav(); }
   });
   all('[data-parent]').forEach(el => el.value = main.dataset.path);
   all('[data-open]').forEach(el => el.onclick = () => {
@@ -43,6 +66,7 @@ if (main) {
       dialog.querySelector('[type=submit]').textContent = el.textContent;
     }
     dialog.showModal();
+    if (add) add.open = false;
   });
   all('[data-close]').forEach(el => el.onclick = () => el.closest('dialog').close());
   let timer;
@@ -73,9 +97,61 @@ if (main) {
     input.oninput();
   }
   filter(one('#search input'), '.results .entry', one('#search p'));
-  one('#search input').onkeydown = e => {
-    if (e.key === 'Enter') one('.results .entry:not([hidden])')?.click();
+  const query = one('#search input');
+  query.addEventListener('input', () => one('.results .selected')?.classList.remove('selected'));
+  query.onkeydown = e => {
+    if (!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const results = all('.results .entry:not([hidden])');
+    if (!results.length) return;
+    const current = one('.results .selected');
+    if (e.key === 'Enter') return (current || results[0]).click();
+    const i = current ? results.indexOf(current) : (e.key === 'ArrowUp' ? 0 : -1);
+    current?.classList.remove('selected');
+    const next = results[(i + (e.key === 'ArrowUp' ? -1 : 1) + results.length) % results.length];
+    next.classList.add('selected');
+    next.scrollIntoView({block:'nearest'});
   };
+  const activeTab = one('.tabs [aria-current]');
+  if (activeTab) {
+    const tabs = activeTab.parentElement;
+    tabs.scrollLeft = activeTab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth-activeTab.offsetWidth)/2;
+  }
+  if (one('#files')) filter(one('#files'),'.file-entry',one('#no-files'));
+  if (one('#activity') && one('.event')) filter(one('#activity'),'.event',one('#no-activity'));
+  const repoFilter = one('#repo-filter');
+  if (repoFilter) {
+    const repos = all('[data-repo]');
+    const tabs = all('.switch button');
+    const empty = one('#no-repo');
+    let favorites = false;
+    function updateRepos() {
+      const term = repoFilter.value.trim().toLowerCase();
+      for (const row of repos) {
+        row.hidden = !row.dataset.repo.includes(term) || (favorites && !row.querySelector('[aria-pressed=true]'));
+      }
+      empty.hidden = repos.some(row => !row.hidden);
+      empty.textContent = favorites && !term ? 'Marcá la estrella de un repositorio para verlo acá.' : 'Sin resultados.';
+    }
+    for (const row of repos) {
+      const key = 'favorite:'+row.dataset.repo;
+      const star = row.querySelector('.favorite');
+      star.setAttribute('aria-pressed',readSetting(key) === 'true');
+      star.onclick = () => {
+        const pressed = star.getAttribute('aria-pressed') !== 'true';
+        star.setAttribute('aria-pressed',pressed);
+        saveSetting(key,pressed);
+        updateRepos();
+      };
+    }
+    tabs.forEach(tab => tab.onclick = () => {
+      favorites = tab === tabs[1];
+      tabs.forEach(other => other.setAttribute('aria-pressed',other === tab));
+      updateRepos();
+    });
+    repoFilter.oninput = updateRepos;
+    updateRepos();
+  }
   if (one('#filter')) {
     filter(one('#filter'), 'main .entry', one('#noresults'));
     let dir = 1;
@@ -93,7 +169,8 @@ if (main) {
     const date = new Date(el.dateTime);
     el.title = date.toLocaleString('es-AR');
     const minutes = Math.floor((Date.now() - date.getTime())/60000);
-    el.textContent = minutes < 0 || minutes >= 1440 ? date.toLocaleDateString('es-AR') :
+    el.textContent = minutes < 0 || minutes >= 10080 ? date.toLocaleDateString('es-AR') :
+      minutes >= 1440 ? new Intl.RelativeTimeFormat('es').format(-Math.floor(minutes/1440),'day') :
       minutes < 1 ? 'Ahora' : minutes < 60 ? 'Hace '+minutes+' min' : 'Hace '+Math.floor(minutes/60)+' h';
   });
   if (location.hash.startsWith('#job-')) {

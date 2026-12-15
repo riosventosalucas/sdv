@@ -82,7 +82,7 @@ func (p *Page) tree(nodes []*Node, path string) {
 		parent.Children = append(parent.Children, n)
 		visible[n.Path] = n
 		n.Selected = n.Path == path
-		n.Open = n.Selected || strings.HasPrefix(path, n.Path+"/") || path == ""
+		n.Open = n.Selected || strings.HasPrefix(path, n.Path+"/")
 		if n.Open && path != "" && !n.Selected {
 			p.Crumbs = append(p.Crumbs, n)
 		}

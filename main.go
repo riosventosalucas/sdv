@@ -18,6 +18,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+//go:embed workspace.html
+var dashboard string
+
 //go:embed ui.html
 var page string
 var view = template.Must(template.New("page").Funcs(template.FuncMap{
@@ -43,7 +46,7 @@ var view = template.Must(template.New("page").Funcs(template.FuncMap{
 	},
 	"registryHost": func() string { return registryHost },
 	"roleName":     func(n int) string { return []string{"", "Lectura", "Escritura", "Administración"}[n] },
-}).Parse(page))
+}).Parse(page + dashboard))
 var db *sql.DB
 var origin = strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/")
 var slug = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,47}$")
@@ -155,10 +158,13 @@ type Grant struct {
 	Level      int
 }
 type Page struct {
-	Admin    bool
-	Accounts []Account
-	NewToken string
-	Agents   []Agent
+	Groups, Projects, Apps, ReviewCount int
+	Repositories                        []*Node
+	Inbox                               []workspaceMR
+	Admin                               bool
+	Accounts                            []Account
+	NewToken                            string
+	Agents                              []Agent
 	Review
 	SSH                            string
 	Keys                           []Key
@@ -347,8 +353,10 @@ func ui(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.All = all
-		p.loadKeys()
 		p.Tab = r.URL.Query().Get("tab")
+		if p.Current.HasRepo() || p.Tab == "keys" {
+			p.loadKeys()
+		}
 		switch p.Tab {
 		case "users":
 			if path != "" || !p.Admin {
@@ -365,8 +373,9 @@ func ui(w http.ResponseWriter, r *http.Request) {
 			} else {
 				p.latestJobs()
 			}
-		case "pipelines":
-			if path == "" {
+		case "pipelines": // Disponible en todos los niveles.
+		case "reviews":
+			if path != "" {
 				p.Tab = ""
 			}
 		case "members":
@@ -383,6 +392,13 @@ func ui(w http.ResponseWriter, r *http.Request) {
 			}
 		default:
 			p.Tab = ""
+		}
+		if path == "" && (p.Tab == "" || p.Tab == "pipelines" || p.Tab == "reviews") {
+			if err := p.overview(); err != nil {
+				log.Print(err)
+				http.Error(w, "No se pudo cargar el resumen", 500)
+				return
+			}
 		}
 		if p.Tab == "mcp" {
 			p.tokens()
@@ -410,7 +426,7 @@ func ui(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := view.Execute(w, p); err != nil {
+	if err := view.Execute(w, &p); err != nil {
 		log.Print(err)
 	}
 }
@@ -435,6 +451,9 @@ func main() {
 		}
 		fmt.Fprintln(w, "ok")
 	})
+	http.HandleFunc("/logo.svg", static)
+	http.HandleFunc("/inter.woff2", static)
+	http.HandleFunc("/Inter-LICENSE.txt", static)
 	http.HandleFunc("/ui.js", static)
 	http.HandleFunc("/highlight.min.js", static)
 	http.HandleFunc("/ui.css", static)

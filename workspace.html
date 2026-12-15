@@ -1,0 +1,72 @@
+{{define "brand"}}<a class="brand" href="/"><img src="/logo.svg" width="35" height="36" alt="">SDV</a>{{end}}
+
+{{define "homePanel"}}
+<div class="welcome"><h1>Vista general</h1>{{template "add" .}}</div>
+<div class="metrics">
+<a href="/?tab=groups"><span>Grupos<b>{{.Groups}}</b></span>{{template "art" "group"}}</a>
+<a href="/?tab=projects"><span>Proyectos<b>{{.Projects}}</b></span>{{template "art" "project"}}</a>
+<a href="/?tab=apps"><span>Aplicaciones<b>{{.Apps}}</b></span>{{template "art" "app"}}</a>
+<a href="/?tab=reviews"><span>MR abiertas<b>{{.ReviewCount}}</b></span>{{template "art" "merge"}}</a>
+</div>
+<div class="board">
+<section class="card repos">
+<h2>Repositorios <span class="count">{{len .Repositories}}</span></h2>
+{{if .Repositories}}
+<div class="repo-tools"><div class="switch"><button aria-pressed="true">Todos</button><button aria-pressed="false">{{template "i" "star"}}Favoritos</button></div>
+<label class="filter">{{template "i" "search"}}<input type="search" id="repo-filter" aria-label="Filtrar repositorios" placeholder="Filtrar…"></label></div>
+{{range .Repositories}}
+<div class="repo-row" data-repo="{{.Path}}">
+<a href="/?p={{.Path}}"><span class="monogram">{{initial .RepoTitle}}</span><span class="grow"><b>{{.RepoTitle}}</b><small>{{.Path}}</small></span></a>
+<button class="plain favorite" aria-pressed="false" title="Favorito en este navegador" aria-label="Favorito {{.Path}}">{{template "i" "star"}}</button>
+<button class="plain" data-copy="{{$.Origin}}/{{.Storage}}.git" title="Copiar URL de Git" aria-label="Copiar URL de Git de {{.Path}}">{{template "i" "copy"}}</button>
+</div>{{end}}
+<div class="empty" id="no-repo" hidden></div>
+{{else}}<div class="empty">Todavía no hay repositorios disponibles.</div>{{end}}
+</section>
+<div class="feed">
+<section class="card"><h2>Pipelines recientes<a href="/?tab=pipelines">Ver todos {{template "i" "right"}}</a></h2>
+{{template "runs" .}}</section>
+<section class="card"><h2>Merge requests<a href="/?tab=reviews">Ver todas {{template "i" "right"}}</a></h2>
+{{template "inbox" .}}</section>
+</div></div>
+{{end}}
+
+{{define "runs"}}{{range .Jobs}}
+<a class="event run" href="/?p={{.Path}}&tab=pipelines#job-{{.ID}}" title="{{.Path}} · {{.State}}">
+{{template "status" .}}<div class="grow"><div class="event-title"><b>{{if $.Home}}{{.Name}}{{else}}{{.Path}}{{end}}</b> <span>#{{.ID}}</span></div>
+<small>{{template "i" "logo"}}{{.Branch}} <span>·</span> <code>{{.Rev}}</code></small></div>{{if .Date}}<time datetime="{{.Date}}">{{.Date}}</time>{{end}}</a>
+{{else}}<div class="empty">Todavía no hay ejecuciones.</div>{{end}}{{end}}
+{{define "inbox"}}{{range .Inbox}}
+<a class="event" href="/?p={{.Path}}&tab=mrs&mr={{.ID}}">
+<span class="merge-icon">{{template "i" "merge"}}</span><span class="grow"><b>{{.Title}}</b><small>{{.Path}} · !{{.ID}}</small>{{if not $.Home}}<small>{{.Author}} · {{.Source}} → {{.Target}}</small>{{end}}</span><span class="status {{.State}}">{{.State}}</span></a>
+{{else}}<div class="empty">No hay solicitudes {{if .Home}}abiertas{{end}}.</div>{{end}}{{end}}
+
+{{define "add"}}{{if .CanCreate}}<details class="add"><summary>{{template "i" "plus"}}Nuevo {{template "i" "down"}}</summary><div class="dropdown">
+{{if or .Admin (.Creation "group").Parents}}<button data-open="group">{{template "i" "group"}}Grupo</button>{{end}}
+{{if (.Creation "project").Parents}}<button data-open="project">{{template "i" "project"}}Proyecto</button>{{end}}
+{{if (.Creation "app").Parents}}<button data-open="app">{{template "i" "app"}}Aplicación</button>{{end}}
+</div></details>{{end}}{{end}}
+
+{{define "art"}}
+<svg class="art {{.}}" viewBox="0 0 100 84" aria-hidden="true">
+<defs><linearGradient id="ink-{{.}}" x2=".45" y2="1"><stop stop-color="currentColor" stop-opacity=".38"/><stop offset="1" stop-color="currentColor"/></linearGradient></defs>
+<path d="M12 60 53 40 91 60 52 81Z" fill="currentColor" opacity=".09"/>
+<path d="M9 25h8m-4-4v8m65 33h8m-4-4v8" stroke="currentColor" opacity=".5" stroke-width="1.6"/>
+<circle cx="80" cy="14" r="2" fill="currentColor" opacity=".6"/>
+<g stroke-linejoin="round" fill="currentColor">
+{{if eq . "group"}}
+<path d="M21 31Q20 27 25 25L40 18Q44 16 47 20L51 24 69 16Q74 14 75 20L79 49 31 71Q26 72 25 67Z"/>
+<path d="M27 37 73 17V48L30 68Z" fill="#cce6ff"/><path d="M31 40 76 21V49L31 68Z" fill="white"/>
+<path d="M29 70Q32 70 32 64L34 46Q34 42 39 40L83 20Q87 19 86 24L83 43Q82 48 78 49L32 71Z" stroke="currentColor" fill="url(#ink-group)"/>
+{{else if eq . "project"}}
+<path d="m18 50 33-17 33 17v6L51 73 18 56Z"/><path d="m18 50 33-17 33 17-33 17Z" fill="#b4aaff"/>
+<path d="m18 39 33-17 33 17v5L51 61 18 44Z" stroke="#fff"/><path d="m18 39 33-17 33 17-33 17Z" fill="#c3b9ff"/>
+<path d="m18 26 33-17 33 17v6L51 49 18 32Z" stroke="#fff"/><path d="m18 26 33-17 33 17-33 17Z" fill="#fff"/><path d="m18 26 33-17 33 17-33 17Z" fill="url(#ink-project)"/>
+{{else if eq . "app"}}
+<g transform="matrix(1 -.38 0 1 23 30)">
+<rect width="56" height="46" rx="6"/><rect x="4" y="3" width="56" height="46" rx="6" fill="#fff"/><rect x="4" y="3" width="56" height="46" rx="6" fill="url(#ink-app)"/>
+<path stroke="white" stroke-width="3" fill="none" d="m24 20-7 7 7 7m16-14 7 7-7 7M35 16l-6 22"/><circle cx="11" cy="9" r="1.6" fill="white"/><circle cx="17" cy="9" r="1.6" fill="white"/></g>
+{{else}}
+<g transform="matrix(1 -.38 0 1 30 26)" stroke="currentColor" stroke-width="7" fill="white">
+<path d="M4 43V4m0 11c0 20 36 1 36 23v7" fill="none"/><circle cx="4" cy="4" r="7"/><circle cx="4" cy="46" r="7"/><circle cx="40" cy="46" r="7"/><path d="M7 14c0 17 36 3 36 23" fill="none" stroke="#ffbe80" stroke-width="3"/></g>
+{{end}}</g></svg>{{end}}
